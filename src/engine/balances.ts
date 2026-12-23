@@ -130,6 +130,15 @@ export function pairwiseDebts(b: Balances): Debt[] {
   return out.sort(byDebt);
 }
 
+/** Simplified settle-up: per currency, whichever is shorter; on a tie, debts stay along real chains. The greedy plan alone can be the longer one. */
+export function simplifiedDebts(b: Balances): Debt[] {
+  const chains = forwardDebts(pairwiseDebts(b)), plan = settlementPlan(b.net);
+  return [...new Set(chains.map((d) => d.currency))].flatMap((cur) => {
+    const real = chains.filter((d) => d.currency === cur), few = plan.filter((d) => d.currency === cur);
+    return few.length < real.length ? few : real;
+  });
+}
+
 /**
  * Fewer payments without inventing relationships: whenever X owes Y and Y owes Z, X pays Z instead and Y's two
  * debts shrink by the same amount (a two-person loop just cancels). Every resulting payment follows a chain of real

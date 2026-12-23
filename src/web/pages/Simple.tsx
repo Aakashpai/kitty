@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
-import { computeBalances, computeHomeBalances, currencySymbol, formatAmount, forwardDebts, negligible, pairwiseDebts, type Id, type Tx } from '../../engine/index.ts';
+import { computeBalances, computeHomeBalances, currencySymbol, formatAmount, negligible, pairwiseDebts, simplifiedDebts, type Id, type Tx } from '../../engine/index.ts';
 import { featureOn, useLedger } from '../store.tsx';
 import { ExportButton, TxList } from '../components/TxList.tsx';
 import { SquareButton } from '../components/BalancesView.tsx';
@@ -43,14 +43,14 @@ export function SimpleView({ scope, onScope, focus: focusProp }: { scope: string
   const isYou = subject === me.id;
   const name = isYou ? 'You' : who(subject);
   const own = isYou ? 'Your' : `${who(subject)}’s`;
-  // Exact: who owes whom from what was actually paid. Simplified: the same debts forwarded along real chains (X owes Y,
-  // Y owes Z, so X pays Z), never a route between people who did not deal with each other. The home-currency figure comes
+  // Exact: who owes whom from what was actually paid. Simplified: the fewest payments that leave everyone
+  // in the same position, which can pair people who did not deal with each other. The home-currency figure comes
   // from the same calculation as the headline, so the two always agree; the per-currency pieces sit underneath.
   const mine = (d: { from: Id; to: Id }) => focus == null || d.from === focus || d.to === focus;
   const rows: { from: Id; to: Id; home: number | null; parts: Map<string, number> }[] = [];
   const addPart = (parts: Map<string, number>, cur: string, v: number) => parts.set(cur, (parts.get(cur) ?? 0) + v);
   if (exact) {
-    const main = simplify ? forwardDebts(pairwiseDebts(h)) : pairwiseDebts(h);
+    const main = simplify ? simplifiedDebts(h) : pairwiseDebts(h);
     const pieces = simplify ? [] : pairwiseDebts(b); // simplified rows are one home-currency figure each; per-currency routes would differ
     for (const d of main.filter(mine)) {
       const parts = new Map<string, number>();
@@ -61,7 +61,7 @@ export function SimpleView({ scope, onScope, focus: focusProp }: { scope: string
       rows.push({ from: d.from, to: d.to, home: d.amount, parts });
     }
   } else {
-    for (const x of (simplify ? forwardDebts(pairwiseDebts(b)) : pairwiseDebts(b)).filter(mine)) {
+    for (const x of (simplify ? simplifiedDebts(b) : pairwiseDebts(b)).filter(mine)) {
       let row = rows.find((r) => r.from === x.from && r.to === x.to);
       if (!row) rows.push((row = { from: x.from, to: x.to, home: null, parts: new Map() }));
       addPart(row.parts, x.currency, x.amount);
@@ -109,7 +109,7 @@ export function SimpleView({ scope, onScope, focus: focusProp }: { scope: string
             </div>
           ))}
           {rows.some((r) => tiny(r.home)) && <div className="panel-foot" data-testid="negligible-note">Under {under} is left over from exchange rates and rounding: shown so nothing is hidden, but nobody needs to pay it.{featureOn(state, 'square') ? ' Call it square clears it for good if you both agree.' : ''}</div>}
-          {rows.length > 0 && simplify && <div className="panel-foot">Fewer payments, same positions: a debt is passed along only where a real chain of debts already runs, so no amount is ever moved between people the money did not flow through.</div>}
+          {rows.length > 0 && simplify && <div className="panel-foot">Fewer payments, same totals: everyone still pays or gets back the same amount overall, though who they pay can differ from Exact.</div>}
         </div>
       </section>
       {trip && focus == null && (

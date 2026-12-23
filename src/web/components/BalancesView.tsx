@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { ArrowRight, Copy } from 'lucide-react';
-import { computeBalances, computeHomeBalances, currencySymbol, effectsOf, emptyTx, formatAmount, forwardDebts, negligible, pairwiseDebts, squareUp, toMajor, type Debt, type Id, type Tx } from '../../engine/index.ts';
+import { computeBalances, computeHomeBalances, currencySymbol, effectsOf, emptyTx, formatAmount, negligible, pairwiseDebts, simplifiedDebts, squareUp, toMajor, type Debt, type Id, type Tx } from '../../engine/index.ts';
 import { api, errorText } from '../api.ts';
 import { copyText, featureOn, useLedger } from '../store.tsx';
 import { localToday } from './QuickAdd.tsx';
@@ -46,7 +46,7 @@ export function BalancesView({ txs, tripId }: { txs: Tx[]; tripId: Id | null }) 
   const b = useMemo(() => computeBalances(txs), [txs]);
   const h = useMemo(() => computeHomeBalances(txs, rateCtx), [txs, rateCtx]);
   const pairs = pairwiseDebts(b);
-  const plan = forwardDebts(pairs); // debts passed along real chains only; never a route between people the money did not flow through
+  const plan = simplifiedDebts(b);
   const home = rateCtx.home;
   const foreign = pairs.some((d) => d.currency !== home);
   const inHome = mode === 'home' && foreign;
