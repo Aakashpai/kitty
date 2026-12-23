@@ -228,8 +228,8 @@ export interface LedgerState extends LedgerCtx {
 /** What a visit can say it looked at; the server takes nothing else. */
 export const VISIT_PAGES = ['Simple view', 'Bookings', 'Plan', 'Transactions', 'By category', 'By day', 'Balances', 'Per person', 'Sign-in page', 'Signed-in app'] as const;
 export type VisitPage = (typeof VISIT_PAGES)[number];
-/** One opening of a share link or of the site by someone other than the owner. */
-export interface Visit { id: Id; at: string; visitor: string; person_id: Id | null; pages: string; device: string; city: string | null; trip: string | null; share_person: string | null }
+/** One opening of a share link or of the site by someone other than the owner. `at` is when it began, `last_at` the latest look. */
+export interface Visit { id: Id; at: string; last_at: string; ip: string | null; visitor: string; person_id: Id | null; pages: string; device: string; city: string | null; trip: string | null; share_person: string | null }
 
 export const emptyTx = (type: TxType = 'expense', date = new Date().toISOString().slice(0, 10), currency = 'USD'): TxInput => ({
   type,

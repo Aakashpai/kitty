@@ -507,6 +507,12 @@ details[open] summary::before { transform: rotate(90deg); }
 .person-breakdown > summary { display: flex; flex-wrap: wrap; gap: var(--space-2); padding: 12px 14px; color: var(--text); font-size: 14px; }
 .person-breakdown .figures { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-2); flex-basis: 100%; font-variant-numeric: tabular-nums; }
 .person-breakdown .figures > span { display: flex; flex-direction: column; min-width: 0; }
+.person-breakdown > summary .grow { flex: 1; }
+.visit-from { flex-basis: 100%; }
+.visit-device { display: grid; gap: var(--space-2); padding: 12px 14px; border-top: 1px solid var(--border); background: var(--surface-2); }
+.visit-device .row { flex-wrap: wrap; }
+.visit-device select { width: auto; }
+.visit-line { display: grid; grid-template-columns: 100px 1fr; gap: var(--space-2); }
 .person-breakdown .txlist { border-top: 1px solid var(--border); }
 .simple-row:has(.simple-row-note) { flex-wrap: wrap; row-gap: 4px; }
 .simple-row-note { flex-basis: 100%; display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); font-size: 12px; }

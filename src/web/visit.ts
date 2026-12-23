@@ -17,6 +17,6 @@ const visitor = () => {
 /** Tells the owner this page was looked at. Quiet: it asks nothing and a failure never shows. */
 export function useVisit(page: VisitPage | null, token?: string) {
   useEffect(() => {
-    if (page) void fetch('/api/visits', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key, visitor: visitor(), token, page }), keepalive: true }).catch(() => undefined);
+    if (page && !navigator.webdriver) void fetch('/api/visits', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key, visitor: visitor(), token, page }), keepalive: true }).catch(() => undefined);
   }, [page, token]);
 }

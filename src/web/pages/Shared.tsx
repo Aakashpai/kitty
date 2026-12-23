@@ -40,7 +40,7 @@ function SharedInner({ token, simple, onRefresh }: { token: string; simple: bool
             {person ? <SimpleView scope={scope} onScope={setScope} /> : simple ? <SimpleView scope={String(trip!.id)} /> : <TripView trip={trip!} shareToken={token} onRefresh={onRefresh} />}
           </>
         )}
-        <p className="faint small" style={{ marginTop: 24 }}>{family ? 'Shared read-only: the trip’s bookings, nothing about money.' : 'Shared read-only. Amounts stay in the currency they were spent in; nothing here can be edited.'} Whoever shared this can see when it is opened, on what kind of device and from roughly which city.</p>
+        <p className="faint small" style={{ marginTop: 24 }}>{family ? 'Shared read-only: the trip’s bookings, nothing about money.' : 'Shared read-only. Amounts stay in the currency they were spent in; nothing here can be edited.'} Whoever shared this can see when it is opened, on what kind of device, and from which IP address and rough city.</p>
       </main>
     </div>
   );

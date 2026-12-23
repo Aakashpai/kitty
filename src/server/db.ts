@@ -294,6 +294,11 @@ const MIGRATIONS: string[] = [
   );
   CREATE INDEX idx_visits_visitor ON visits(visitor);
   `,
+  `
+  ALTER TABLE visits ADD COLUMN ip TEXT;
+  ALTER TABLE visits ADD COLUMN last_at TEXT;
+  UPDATE visits SET last_at = at;
+  `,
 ];
 
 const parseBudget = (v: unknown): TripBudget | null => {
@@ -882,18 +887,20 @@ export async function openDb(url: string, authToken?: string) {
       await logIn(t, 'delete', 'share', id, 'Revoked a view-only link');
     }),
 
-    /** One row per opening (`key`); later pages of the same opening join it. A device the owner has named keeps the name. */
-    logVisit: (v: { key: string; visitor: string; share_id: Id | null; person_id: Id | null; page: VisitPage; device: string; city: string | null }) => inTx(async (t) => {
-      const row = await t.get<{ id: Id; pages: string }>('SELECT id, pages FROM visits WHERE key = ?', [v.key]);
+    /** One row per sitting: more pages, a refresh or coming back to the same link within 30 minutes join it. A device the owner has named keeps the name. */
+    logVisit: (v: { key: string; visitor: string; share_id: Id | null; person_id: Id | null; page: VisitPage; device: string; city: string | null; ip: string | null }) => inTx(async (t) => {
+      const row = await t.get<{ id: Id; pages: string }>("SELECT id, pages FROM visits WHERE visitor = ? AND share_id IS ? AND (key = ? OR last_at > datetime('now', '-30 minutes')) ORDER BY id DESC LIMIT 1", [v.visitor, v.share_id, v.key]);
       if (row) {
-        if (!row.pages.split(' · ').includes(v.page)) await t.run('UPDATE visits SET pages = ? WHERE id = ?', [`${row.pages} · ${v.page}`, row.id]);
+        const pages = row.pages.split(' · ').includes(v.page) ? row.pages : `${row.pages} · ${v.page}`;
+        await t.run("UPDATE visits SET pages = ?, last_at = datetime('now'), city = COALESCE(?, city), ip = COALESCE(?, ip) WHERE id = ?", [pages, v.city, v.ip, row.id]);
         return;
       }
       const person = v.person_id ?? (await t.get<{ person_id: Id }>('SELECT person_id FROM visits WHERE visitor = ? AND person_id IS NOT NULL ORDER BY id DESC LIMIT 1', [v.visitor]))?.person_id ?? null;
-      await t.run('INSERT INTO visits (key, visitor, share_id, person_id, pages, device, city) VALUES (?, ?, ?, ?, ?, ?, ?)', [v.key, v.visitor, v.share_id, person, v.page, v.device, v.city]);
+      await t.run("INSERT INTO visits (key, visitor, share_id, person_id, pages, device, city, ip, last_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now')) ON CONFLICT(key) DO NOTHING", [v.key, v.visitor, v.share_id, person, v.page, v.device, v.city, v.ip]);
       await t.run('DELETE FROM visits WHERE id <= (SELECT MAX(id) FROM visits) - 2000'); // a log, not an archive: it can never fill the free plan
     }),
-    visits: () => read((t) => t.all<Visit>('SELECT v.id, v.at, v.visitor, v.person_id, v.pages, v.device, v.city, tr.name AS trip, p.name AS share_person FROM visits v LEFT JOIN shares s ON s.id = v.share_id LEFT JOIN trips tr ON tr.id = s.trip_id LEFT JOIN people p ON p.id = s.person_id ORDER BY v.id DESC LIMIT 200')),
+    visits: () => read((t) => t.all<Visit>('SELECT v.id, v.at, v.last_at, v.ip, v.visitor, v.person_id, v.pages, v.device, v.city, tr.name AS trip, p.name AS share_person FROM visits v LEFT JOIN shares s ON s.id = v.share_id LEFT JOIN trips tr ON tr.id = s.trip_id LEFT JOIN people p ON p.id = s.person_id ORDER BY v.last_at DESC, v.id DESC LIMIT 1000')),
+    forgetVisitor: (visitor: string) => read((t) => t.run('DELETE FROM visits WHERE visitor = ?', [visitor])),
     nameVisitor: (visitor: string, person_id: Id | null) => read((t) => t.run('UPDATE visits SET person_id = ? WHERE visitor = ?', [person_id, visitor])),
 
     backup: () => read(async (t) => {

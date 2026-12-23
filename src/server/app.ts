@@ -236,7 +236,7 @@ export async function createApp(opts: AppOptions) {
     return { ...(await db.loadSharedState(share)), as_of: new Date().toISOString() };
   });
 
-  // --- visits: who opened a link or the site. No IP address is kept; the city is the host's guess from the connection. ---
+  // --- visits: who opened a link or the site. Owner only; the city is the host's guess from the IP address. ---
   const visitLimiter = new RateLimiter(300);
   const visitId = (v: unknown) => {
     const s = String(v ?? '');
@@ -244,7 +244,9 @@ export async function createApp(opts: AppOptions) {
     return s;
   };
   route('POST', '/api/visits', 'public', async (c) => {
-    if (isOwner(c)) return { ok: true }; // your own visits are not news
+    const ua = String(c.req.headers['user-agent'] ?? '');
+    // Your own visits are not news; nor are robots, or the host opening each new deployment at its private address.
+    if (isOwner(c) || !ua || /bot|crawl|spider|headless|screenshot|preview|lighthouse|vercel/i.test(ua) || (process.env.VERCEL_URL && c.req.headers.host === process.env.VERCEL_URL)) return { ok: true };
     const ip = clientIp(c.req);
     if (visitLimiter.locked(ip)) throw new HttpError(429, 'Too many visits');
     visitLimiter.fail(ip);
@@ -252,14 +254,14 @@ export async function createApp(opts: AppOptions) {
     if (!page) throw new HttpError(400, 'Bad visit');
     const share = c.body.token == null ? null : await db.getShare(String(c.body.token));
     if (share === undefined) throw new HttpError(404, 'This link has been turned off or never existed.');
-    const ua = String(c.req.headers['user-agent'] ?? '');
     const device = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android' : /Macintosh/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows' : /Linux/.test(ua) ? 'Linux' : 'Other';
     let city: string | null = null;
     try { city = decodeURIComponent(String(c.req.headers['x-vercel-ip-city'] ?? '')).slice(0, 60) || null; } catch { /* unreadable: leave it out */ }
-    await db.logVisit({ key: visitId(c.body.key), visitor: visitId(c.body.visitor), share_id: share?.id ?? null, person_id: c.user?.person_id ?? share?.person_id ?? null, page, device, city });
+    await db.logVisit({ key: visitId(c.body.key), visitor: visitId(c.body.visitor), share_id: share?.id ?? null, person_id: c.user?.person_id ?? share?.person_id ?? null, page, device, city, ip: ip === 'unknown' ? null : ip.slice(0, 45) });
     return { ok: true };
   });
   route('GET', '/api/visits', 'owner', () => db.visits());
+  route('DELETE', '/api/visitors/:id', 'owner', async (c) => (await db.forgetVisitor(visitId(c.params.id)), { ok: true }));
   route('PUT', '/api/visitors/:id', 'owner', async (c) => {
     const person = c.body.person_id == null ? null : int(c.body.person_id, 'Person');
     if (person != null && !(await db.names()).people.has(person)) throw new HttpError(404, 'Person not found');
