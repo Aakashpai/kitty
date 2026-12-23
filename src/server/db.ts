@@ -583,13 +583,18 @@ export async function openDb(url: string, authToken?: string) {
         parseItems(tx).splits = byTx.get(tx.id) ?? [];
         tx.reference = tx.notes = null;
       }
-      const people = rows<Person>(5);
+      let people = rows<Person>(5);
       // Account names and the real home-currency charge per entry stay, so the link values card spends exactly as the owner sees them; balances do not travel.
-      const accounts = rows<Account>(6).map((a) => ({ ...a, opening_balance: 0 }));
+      const usedAccounts = accountsIn(transactions);
+      const accounts = rows<Account>(6).filter((a) => usedAccounts.has(a.id)).map((a) => ({ ...a, opening_balance: 0 }));
       if (personId != null) {
         if (!people.some((p) => p.id === personId)) throw new HttpError(404, 'This link no longer works');
         for (const p of people) p.is_me = p.id === personId ? 1 : 0; // the page speaks to them
       }
+      // Only who is on the shared trips or entries; the rest of the ledger's names and UPI IDs stay private. "Me" always stays: the page needs someone to speak as.
+      const shown = peopleIn(trips, transactions);
+      for (const p of plan) shown.add(p.assignee_id);
+      people = people.filter((p) => p.is_me || shown.has(p.id));
       const settingRows = rows<{ key: string; value: string }>(4);
       const setting = (k: string) => settingRows.find((r) => r.key === k)?.value;
       return {
@@ -1073,6 +1078,10 @@ const txLabel = (tx: Tx) => `${tx.description || tx.type} (${formatAmount(tx.amo
 export const involves = (t: Pick<Tx, 'payer_id' | 'payee_id' | 'splits'>, pid: Id | null) =>
   pid != null && (t.payer_id === pid || t.payee_id === pid || t.splits.some((s) => s.person_id === pid));
 
+/** Everyone on these trips or named in these entries. */
+const peopleIn = (trips: Trip[], txs: Tx[]) => new Set<Id | null>([...trips.flatMap((t) => t.members), ...txs.flatMap((t) => [t.payer_id, t.payee_id, t.added_by ?? null, t.edited_by ?? null, ...t.splits.map((x) => x.person_id)])]);
+const accountsIn = (txs: Tx[]) => new Set<Id | null>(txs.flatMap((t) => [t.from_account_id, t.to_account_id]));
+
 /**
  * What a member (not the owner) sees: each trip is a group, so only the trips they belong to, the entries in those trips
  * or involving them, and the people and accounts those touch. Other people's accounts come as names only (no balance),
@@ -1083,8 +1092,8 @@ function memberSlice(s: LedgerState, pid: Id | null, uid: Id): LedgerState {
   const tripIds = new Set(trips.map((t) => t.id));
   const transactions = s.transactions.filter((t) => (t.trip_id != null && tripIds.has(t.trip_id)) || involves(t, pid));
   const txIds = new Set(transactions.map((t) => t.id));
-  const seen = new Set<Id | null>([pid, ...trips.flatMap((t) => t.members), ...transactions.flatMap((t) => [t.payer_id, t.payee_id, t.added_by ?? null, t.edited_by ?? null, ...t.splits.map((x) => x.person_id)])]);
-  const used = new Set(transactions.flatMap((t) => [t.from_account_id, t.to_account_id]));
+  const seen = peopleIn(trips, transactions).add(pid);
+  const used = accountsIn(transactions);
   const accounts = s.accounts.filter((a) => a.person_id === pid || used.has(a.id)).map((a) => (a.person_id === pid ? a : { ...a, opening_balance: 0 }));
   const own = new Set(accounts.filter((a) => a.person_id === pid).map((a) => a.id));
   return {
