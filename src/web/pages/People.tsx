@@ -6,6 +6,7 @@ import { copyText, featureOn, useLedger } from '../store.tsx';
 import { Avatar, DangerButton, Empty, ErrorBox, Spinner, fmtDate, useBusy } from '../components/ui.tsx';
 import { ShareModal } from './Trips.tsx';
 import { SimpleView } from './Simple.tsx';
+import { Visits } from '../components/Visits.tsx';
 
 export function People() {
   const { state, balances, reload, me, rateCtx, owner: isOwner } = useLedger();
@@ -199,6 +200,7 @@ export function People() {
           )}
         </div>
       )}
+      {isOwner && <Visits />}
       {sharing && <ShareModal person={sharing} onClose={() => setSharing(null)} />}
     </div>
   );

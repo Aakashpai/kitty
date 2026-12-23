@@ -6,7 +6,7 @@ import { HttpError, involves, openDb, type Db } from './db.ts';
 import { RateLimiter, createSession, hashPassword, isEmail, parseCookies, passwordFingerprint, randomToken, readSession, tokenHash, verifyPassword } from './auth.ts';
 import { seed } from './seed.ts';
 import { CAPS, CHUNK, MAX_DOC, isStorageKey, objectStoreFromEnv } from './storage.ts';
-import { BOOKING_TYPES, FEATURES, type BookingType, type DocItem, type Id, type PlanItem, type PlanMeta } from '../engine/index.ts';
+import { BOOKING_TYPES, FEATURES, VISIT_PAGES, type BookingType, type DocItem, type Id, type PlanItem, type PlanMeta } from '../engine/index.ts';
 import { announce, publicKey } from './push.ts';
 
 interface Ctx {
@@ -234,6 +234,36 @@ export async function createApp(opts: AppOptions) {
     const share = await db.getShare(c.params.token ?? '');
     if (!share) throw new HttpError(404, 'This link has been turned off or never existed.');
     return { ...(await db.loadSharedState(share)), as_of: new Date().toISOString() };
+  });
+
+  // --- visits: who opened a link or the site. No IP address is kept; the city is the host's guess from the connection. ---
+  const visitLimiter = new RateLimiter(300);
+  const visitId = (v: unknown) => {
+    const s = String(v ?? '');
+    if (!/^[A-Za-z0-9-]{16,40}$/.test(s)) throw new HttpError(400, 'Bad visit');
+    return s;
+  };
+  route('POST', '/api/visits', 'public', async (c) => {
+    if (isOwner(c)) return { ok: true }; // your own visits are not news
+    const ip = clientIp(c.req);
+    if (visitLimiter.locked(ip)) throw new HttpError(429, 'Too many visits');
+    visitLimiter.fail(ip);
+    const page = VISIT_PAGES.find((p) => p === c.body.page);
+    if (!page) throw new HttpError(400, 'Bad visit');
+    const share = c.body.token == null ? null : await db.getShare(String(c.body.token));
+    if (share === undefined) throw new HttpError(404, 'This link has been turned off or never existed.');
+    const ua = String(c.req.headers['user-agent'] ?? '');
+    const device = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android' : /Macintosh/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows' : /Linux/.test(ua) ? 'Linux' : 'Other';
+    let city: string | null = null;
+    try { city = decodeURIComponent(String(c.req.headers['x-vercel-ip-city'] ?? '')).slice(0, 60) || null; } catch { /* unreadable: leave it out */ }
+    await db.logVisit({ key: visitId(c.body.key), visitor: visitId(c.body.visitor), share_id: share?.id ?? null, person_id: c.user?.person_id ?? share?.person_id ?? null, page, device, city });
+    return { ok: true };
+  });
+  route('GET', '/api/visits', 'owner', () => db.visits());
+  route('PUT', '/api/visitors/:id', 'owner', async (c) => {
+    const person = c.body.person_id == null ? null : int(c.body.person_id, 'Person');
+    if (person != null && !(await db.names()).people.has(person)) throw new HttpError(404, 'Person not found');
+    return (await db.nameVisitor(visitId(c.params.id), person), { ok: true });
   });
 
   // --- ledger ---------------------------------------------------------------------------------

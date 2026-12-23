@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { api, errorText } from '../api.ts';
 import type { Vault } from '../../engine/index.ts';
+import { useVisit } from '../visit.ts';
 import { deriveMasterKey, passesCheck, rememberMaster } from '../vault.ts';
 import { APP_NAME, ErrorBox, Field, Logo } from '../components/ui.tsx';
 
@@ -49,6 +50,7 @@ export function Setup({ onDone }: { onDone: () => void }) {
 }
 
 export function Login({ onDone }: { onDone: () => void }) {
+  useVisit('Sign-in page');
   const [f, setF] = useState({ email: '', password: '' });
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);

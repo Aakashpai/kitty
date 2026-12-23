@@ -4,6 +4,7 @@ import { computeBalances, formatAmount, homeSpendingBy, parseAmount, shareOf, sp
 import { api, errorText } from '../api.ts';
 import { CATEGORIES, COMMON_CURRENCIES, copyText, featureOn, today, useLedger } from '../store.tsx';
 import { navigate } from '../router.tsx';
+import { useVisit } from '../visit.ts';
 import { useTxForm } from '../components/txFormContext.ts';
 import { ExportButton, TxList } from '../components/TxList.tsx';
 import { TxDetail } from '../components/TxDetail.tsx';
@@ -249,13 +250,17 @@ function TripDays({ trip, txs, onOpen }: { trip: Trip; txs: Tx[]; onOpen: (tx: T
 /** A plan is for the future: once the last day has passed, or the trip is locked, the board steps aside. */
 const tripOver = (trip: Trip) => !!trip.closed || (!!trip.end_date && trip.end_date < today());
 
+const TAB_LABEL = { bookings: 'Bookings', plan: 'Plan', transactions: 'Transactions', categories: 'By category', days: 'By day', balances: 'Balances', people: 'Per person' } as const;
+type Tab = keyof typeof TAB_LABEL;
+
 /** Everything about one trip: members, totals, transactions, balances, per-person. Also used by shared read-only links. */
 export function TripView({ trip, shareToken, onRefresh }: { trip: Trip; shareToken?: string; onRefresh?: () => Promise<void> }) {
   const { state, me, who, people, readOnly, rateCtx } = useLedger();
   // A trip that has no entries yet is being planned: open on the board.
   // From 3 days before until the last day, a trip with bookings opens on them.
   const onTrip = !!trip.start_date && !!trip.end_date && today() <= trip.end_date && new Date(trip.start_date + 'T00:00:00').getTime() - Date.now() < 3 * 864e5;
-  const [tab, setTab] = useState<'bookings' | 'plan' | 'transactions' | 'categories' | 'days' | 'balances' | 'people'>(() => (onTrip && (state.plan ?? []).some((p) => p.trip_id === trip.id && p.kind === 'booking') ? 'bookings' : state.transactions.some((t) => t.trip_id === trip.id) || !featureOn(state, 'plan') || tripOver(trip) ? 'transactions' : 'plan'));
+  const [tab, setTab] = useState<Tab>(() => (onTrip && (state.plan ?? []).some((p) => p.trip_id === trip.id && p.kind === 'booking') ? 'bookings' : state.transactions.some((t) => t.trip_id === trip.id) || !featureOn(state, 'plan') || tripOver(trip) ? 'transactions' : 'plan'));
+  useVisit(shareToken ? TAB_LABEL[tab] : null, shareToken);
   const [selected, setSelected] = useState<number | null>(null);
   const [cat, setCat] = useState<CategoryPick | null>(null);
   const txs = state.transactions.filter((t) => t.trip_id === trip.id);
@@ -284,7 +289,7 @@ export function TripView({ trip, shareToken, onRefresh }: { trip: Trip; shareTok
         {fees.size > 0 && <Stat label="Fees on transfers" foot="Kept out of spending"><MoneyList map={fees} /></Stat>}
       </div>
       <div className="tabs">
-        {(['bookings', 'plan', 'transactions', 'categories', 'days', 'balances', 'people'] as const).filter((t) => t !== 'plan' || (featureOn(state, 'plan') && !tripOver(trip))).map((t) => <button key={t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)} data-testid={`trip-tab-${t}`}>{t === 'plan' ? 'Plan' : t === 'bookings' ? 'Bookings' : t === 'people' ? 'Per person' : t === 'categories' ? 'By category' : t === 'days' ? 'By day' : t[0]!.toUpperCase() + t.slice(1)}</button>)}
+        {(Object.keys(TAB_LABEL) as Tab[]).filter((t) => t !== 'plan' || (featureOn(state, 'plan') && !tripOver(trip))).map((t) => <button key={t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)} data-testid={`trip-tab-${t}`}>{TAB_LABEL[t]}</button>)}
       </div>
       {tab === 'bookings' && <Bookings trip={trip} shareToken={shareToken} onRefresh={onRefresh} />}
       {tab === 'plan' && featureOn(state, 'plan') && !tripOver(trip) && <TripPlan trip={trip} shareToken={shareToken} onRefresh={onRefresh} />}

@@ -22,6 +22,7 @@ import { SimpleView } from './pages/Simple.tsx';
 import { Docs } from './pages/Docs.tsx';
 import { DocsShared } from './pages/DocsShared.tsx';
 import { forgetMaster } from './vault.ts';
+import { useVisit } from './visit.ts';
 import { TxFormCtx, useTxForm, type OpenTxForm } from './components/txFormContext.ts';
 import { APP_NAME, Avatar, Logo, TripMark, hueStyle } from './components/ui.tsx';
 import { AccountModal } from './components/AccountModal.tsx';
@@ -69,6 +70,7 @@ const useSimple = () => {
 function Shell() {
   const { section, id, path } = useRoute();
   const { state, user, logout, owner, me } = useLedger();
+  useVisit(user && !owner ? 'Signed-in app' : null);
   const [quick, setQuick] = useState<Trip | null>(null);
   const [theme, toggleTheme] = useTheme();
   const on = (k: Parameters<typeof featureOn>[1]) => featureOn(state, k);

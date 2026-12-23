@@ -2,7 +2,7 @@ import { createClient, LibsqlError, type Client, type InValue } from '@libsql/cl
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import type { DocFolder, DocItem, DocShare, PlanItem, PlanVote, SharedDocs, Vault } from '../engine/index.ts';
-import { formatAmount, validateTx, type Account, type Activity, type Comment, type Id, type Invite, type LedgerState, type Person, type Reconciliation, type Recurring, type Share, type Trip, type TripBudget, type Tx, type TxInput, type UserPublic } from '../engine/index.ts';
+import { formatAmount, validateTx, type Account, type Activity, type Comment, type Id, type Invite, type LedgerState, type Person, type Reconciliation, type Recurring, type Share, type Trip, type TripBudget, type Tx, type TxInput, type UserPublic, type Visit, type VisitPage } from '../engine/index.ts';
 
 // Each entry runs once, in order; schema_migrations remembers which have been applied.
 const MIGRATIONS: string[] = [
@@ -279,6 +279,20 @@ const MIGRATIONS: string[] = [
     data TEXT NOT NULL
   );
   ALTER TABLE shares ADD COLUMN bookings_only INTEGER NOT NULL DEFAULT 0;
+  `,
+  `
+  CREATE TABLE visits (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    key TEXT NOT NULL UNIQUE,
+    at TEXT NOT NULL DEFAULT (datetime('now')),
+    visitor TEXT NOT NULL,
+    share_id INTEGER,
+    person_id INTEGER,
+    pages TEXT NOT NULL,
+    device TEXT NOT NULL,
+    city TEXT
+  );
+  CREATE INDEX idx_visits_visitor ON visits(visitor);
   `,
 ];
 
@@ -867,6 +881,20 @@ export async function openDb(url: string, authToken?: string) {
       if (!(await t.run('UPDATE shares SET revoked = 1 WHERE id = ?', [id])).changes) throw new HttpError(404, 'Link not found');
       await logIn(t, 'delete', 'share', id, 'Revoked a view-only link');
     }),
+
+    /** One row per opening (`key`); later pages of the same opening join it. A device the owner has named keeps the name. */
+    logVisit: (v: { key: string; visitor: string; share_id: Id | null; person_id: Id | null; page: VisitPage; device: string; city: string | null }) => inTx(async (t) => {
+      const row = await t.get<{ id: Id; pages: string }>('SELECT id, pages FROM visits WHERE key = ?', [v.key]);
+      if (row) {
+        if (!row.pages.split(' · ').includes(v.page)) await t.run('UPDATE visits SET pages = ? WHERE id = ?', [`${row.pages} · ${v.page}`, row.id]);
+        return;
+      }
+      const person = v.person_id ?? (await t.get<{ person_id: Id }>('SELECT person_id FROM visits WHERE visitor = ? AND person_id IS NOT NULL ORDER BY id DESC LIMIT 1', [v.visitor]))?.person_id ?? null;
+      await t.run('INSERT INTO visits (key, visitor, share_id, person_id, pages, device, city) VALUES (?, ?, ?, ?, ?, ?, ?)', [v.key, v.visitor, v.share_id, person, v.page, v.device, v.city]);
+      await t.run('DELETE FROM visits WHERE id <= (SELECT MAX(id) FROM visits) - 2000'); // a log, not an archive: it can never fill the free plan
+    }),
+    visits: () => read((t) => t.all<Visit>('SELECT v.id, v.at, v.visitor, v.person_id, v.pages, v.device, v.city, tr.name AS trip, p.name AS share_person FROM visits v LEFT JOIN shares s ON s.id = v.share_id LEFT JOIN trips tr ON tr.id = s.trip_id LEFT JOIN people p ON p.id = s.person_id ORDER BY v.id DESC LIMIT 200')),
+    nameVisitor: (visitor: string, person_id: Id | null) => read((t) => t.run('UPDATE visits SET person_id = ? WHERE visitor = ?', [person_id, visitor])),
 
     backup: () => read(async (t) => {
       const out: Record<string, unknown> = { format: 'ledger-backup', version: MIGRATIONS.length, exported_at: new Date().toISOString() };
