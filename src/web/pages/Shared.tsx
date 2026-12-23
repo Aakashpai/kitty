@@ -14,7 +14,7 @@ function SharedInner({ token, simple, onRefresh }: { token: string; simple: bool
   const person = state.shared_person_id != null ? me : null;
   const family = !!state.shared_bookings_only;
   const trip = state.trips[0];
-  useVisit(family ? 'Bookings' : simple || person ? 'Simple view' : null, token); // the full view reports its own tabs
+  useVisit(!state.shared_tracked ? null : family ? 'Bookings' : simple || person ? 'Simple view' : null, token); // the full view reports its own tabs
   if (!person && !trip) return null;
   // Bookings first on the phone while a trip is on or coming up (person links: each of their trips).
   const live = state.trips.filter((t) => !t.end_date || t.end_date >= new Date().toLocaleDateString('en-CA')).filter((t) => (state.plan ?? []).some((p) => p.trip_id === t.id && p.kind === 'booking'));
@@ -40,7 +40,7 @@ function SharedInner({ token, simple, onRefresh }: { token: string; simple: bool
             {person ? <SimpleView scope={scope} onScope={setScope} /> : simple ? <SimpleView scope={String(trip!.id)} /> : <TripView trip={trip!} shareToken={token} onRefresh={onRefresh} />}
           </>
         )}
-        <p className="faint small" style={{ marginTop: 24 }}>{family ? 'Shared read-only: the trip’s bookings, nothing about money.' : 'Shared read-only. Amounts stay in the currency they were spent in; nothing here can be edited.'} Whoever shared this can see when it is opened, on what kind of device, and from which IP address and rough city.</p>
+        <p className="faint small" style={{ marginTop: 24 }}>{family ? 'Shared read-only: the trip’s bookings, nothing about money.' : 'Shared read-only. Amounts stay in the currency they were spent in; nothing here can be edited.'}{state.shared_tracked ? ' Whoever shared this can see when it is opened, on what kind of device, and from which IP address and rough city.' : ''}</p>
       </main>
     </div>
   );

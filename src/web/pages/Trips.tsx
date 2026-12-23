@@ -260,7 +260,7 @@ export function TripView({ trip, shareToken, onRefresh }: { trip: Trip; shareTok
   // From 3 days before until the last day, a trip with bookings opens on them.
   const onTrip = !!trip.start_date && !!trip.end_date && today() <= trip.end_date && new Date(trip.start_date + 'T00:00:00').getTime() - Date.now() < 3 * 864e5;
   const [tab, setTab] = useState<Tab>(() => (onTrip && (state.plan ?? []).some((p) => p.trip_id === trip.id && p.kind === 'booking') ? 'bookings' : state.transactions.some((t) => t.trip_id === trip.id) || !featureOn(state, 'plan') || tripOver(trip) ? 'transactions' : 'plan'));
-  useVisit(shareToken ? TAB_LABEL[tab] : null, shareToken);
+  useVisit(shareToken && state.shared_tracked ? TAB_LABEL[tab] : null, shareToken);
   const [selected, setSelected] = useState<number | null>(null);
   const [cat, setCat] = useState<CategoryPick | null>(null);
   const txs = state.transactions.filter((t) => t.trip_id === trip.id);

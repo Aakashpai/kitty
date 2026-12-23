@@ -160,6 +160,7 @@ export interface Settings {
   rates: Record<string, number>; // e.g. { SGD: 75, MYR: 24.5 } = home-currency value of one unit
   shortcut_link?: string | null; // iCloud link to the Apple Pay shortcut, so friends can install it in one tap
   flags?: Partial<Record<FeatureKey, boolean>>; // owner's switches; a missing key means on
+  track_site?: boolean; // record who opens the site itself; off until the owner switches it on
   square_under?: number | null; // leftovers under this many units of the home currency are negligible (default 10)
 }
 
@@ -205,6 +206,7 @@ export interface Share {
   created_at: string;
   revoked: 0 | 1;
   bookings_only?: 0 | 1; // a family link: the trip's bookings and nothing about money
+  track?: 0 | 1; // the owner switched on recording who opens it
 }
 
 export interface LedgerState extends LedgerCtx {
@@ -220,6 +222,7 @@ export interface LedgerState extends LedgerCtx {
   user: UserPublic | null; // who is signed in (null for shared read-only views)
   shared_person_id?: Id | null; // person share links: whose point of view the page takes
   shared_bookings_only?: boolean; // family links: bookings only
+  shared_tracked?: boolean; // share links: opening this one is recorded
   as_of?: string; // share links: when the server sent this copy (an offline phone shows an older one)
   users?: UserPublic[]; // owner only
   invites?: Invite[]; // owner only
@@ -229,7 +232,7 @@ export interface LedgerState extends LedgerCtx {
 export const VISIT_PAGES = ['Simple view', 'Bookings', 'Plan', 'Transactions', 'By category', 'By day', 'Balances', 'Per person', 'Sign-in page', 'Signed-in app'] as const;
 export type VisitPage = (typeof VISIT_PAGES)[number];
 /** One opening of a share link or of the site by someone other than the owner. `at` is when it began, `last_at` the latest look. */
-export interface Visit { id: Id; at: string; last_at: string; ip: string | null; visitor: string; person_id: Id | null; pages: string; device: string; city: string | null; trip: string | null; share_person: string | null }
+export interface Visit { id: Id; at: string; last_at: string; ip: string | null; share_id: Id | null; visitor: string; person_id: Id | null; pages: string; device: string; city: string | null; trip: string | null; share_person: string | null }
 
 export const emptyTx = (type: TxType = 'expense', date = new Date().toISOString().slice(0, 10), currency = 'USD'): TxInput => ({
   type,

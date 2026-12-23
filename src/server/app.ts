@@ -226,6 +226,7 @@ export async function createApp(opts: AppOptions) {
     await mustSee(c, (s) => s.trips.some((t) => t.id === trip_id) && (person_id == null || s.people.some((p) => p.id === person_id)), 'Trip'); // members share one of their trips only
     return db.createShare({ token: randomToken(18), trip_id, person_id, label: optStr(c.body.label), created_by: c.user!.id, bookings_only: flag(c.body.bookings_only) });
   });
+  route('PUT', '/api/shares/:id', 'owner', async (c) => (await db.trackShare(Number(c.params.id), flag(c.body.track)), { ok: true }));
   route('DELETE', '/api/shares/:id', 'user', async (c) => {
     await mustSee(c, (s) => s.shares.some((x) => x.id === Number(c.params.id)), 'Link');
     return (await db.revokeShare(Number(c.params.id)), { ok: true });
@@ -254,6 +255,7 @@ export async function createApp(opts: AppOptions) {
     if (!page) throw new HttpError(400, 'Bad visit');
     const share = c.body.token == null ? null : await db.getShare(String(c.body.token));
     if (share === undefined) throw new HttpError(404, 'This link has been turned off or never existed.');
+    if (share ? !share.track : (await db.getSetting('track_site')) !== '1') return { ok: true }; // recording is off until the owner switches it on, link by link
     const device = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android' : /Macintosh/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows' : /Linux/.test(ua) ? 'Linux' : 'Other';
     let city: string | null = null;
     try { city = decodeURIComponent(String(c.req.headers['x-vercel-ip-city'] ?? '')).slice(0, 60) || null; } catch { /* unreadable: leave it out */ }
@@ -280,6 +282,7 @@ export async function createApp(opts: AppOptions) {
       for (const [k, v] of Object.entries(raw)) if (!known.has(k) || typeof v !== 'boolean') throw new HttpError(400, `Unknown feature flag ${k}`);
       await db.setSetting('flags', JSON.stringify(raw));
     }
+    if (c.body.track_site !== undefined) await db.setSetting('track_site', flag(c.body.track_site) ? '1' : '0');
     if (c.body.square_under !== undefined) {
       const n = Number(c.body.square_under);
       if (!Number.isFinite(n) || n <= 0 || n > 10_000) throw new HttpError(400, 'Enter an amount above 0 and up to 10,000');

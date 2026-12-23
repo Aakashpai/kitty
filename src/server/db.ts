@@ -299,6 +299,9 @@ const MIGRATIONS: string[] = [
   ALTER TABLE visits ADD COLUMN last_at TEXT;
   UPDATE visits SET last_at = at;
   `,
+  `
+  ALTER TABLE shares ADD COLUMN track INTEGER NOT NULL DEFAULT 0;
+  `,
 ];
 
 const parseBudget = (v: unknown): TripBudget | null => {
@@ -530,7 +533,7 @@ export async function openDb(url: string, authToken?: string) {
       const settingRows = rows<{ key: string; value: string }>(4);
       const setting = (k: string) => settingRows.find((r) => r.key === k)?.value;
       const state: LedgerState = {
-        settings: { home_currency: setting('home_currency') ?? 'USD', rates: parseRates(setting('rates')) ?? {}, shortcut_link: setting('shortcut_link') ?? null, flags: parseFlags(setting('flags')), square_under: Number(setting('square_under')) || null },
+        settings: { home_currency: setting('home_currency') ?? 'USD', rates: parseRates(setting('rates')) ?? {}, shortcut_link: setting('shortcut_link') ?? null, track_site: setting('track_site') === '1', flags: parseFlags(setting('flags')), square_under: Number(setting('square_under')) || null },
         people: rows<Person>(5),
         accounts: rows<Account>(6),
         trips,
@@ -552,7 +555,7 @@ export async function openDb(url: string, authToken?: string) {
       return user && !owner ? memberSlice(state, user.person_id, user.id) : state;
     },
     /** Read-only view for a share link: one trip, or one person's entries across trips. No accounts, no personal money movements, no history. */
-    loadSharedState: async (share: { trip_id: Id | null; person_id: Id | null; bookings_only?: 0 | 1 | null }): Promise<LedgerState> => {
+    loadSharedState: async (share: { trip_id: Id | null; person_id: Id | null; bookings_only?: 0 | 1 | null; track?: 0 | 1 }): Promise<LedgerState> => {
       const { trip_id: tripId, person_id: personId } = share;
       const bookingsOnly = !!share.bookings_only && tripId != null;
       const scope = ["type IN ('expense','refund','repayment')"];
@@ -630,6 +633,7 @@ export async function openDb(url: string, authToken?: string) {
         user: null,
         shared_person_id: personId,
         shared_bookings_only: bookingsOnly,
+        shared_tracked: !!share.track,
       };
     },
     getSetting: (key: string) => read(async (t) => (await t.get<{ value: string }>('SELECT value FROM settings WHERE key = ?', [key]))?.value ?? null),
@@ -882,6 +886,9 @@ export async function openDb(url: string, authToken?: string) {
       return (await t.get<Share>('SELECT * FROM shares WHERE id = ?', [row.id]))!;
     }),
     getShare: (token: string) => read((t) => t.get<Share>('SELECT * FROM shares WHERE token = ? AND revoked = 0', [token])),
+    trackShare: (id: Id, on: 0 | 1) => read(async (t) => {
+      if (!(await t.run('UPDATE shares SET track = ? WHERE id = ? AND revoked = 0', [on, id])).changes) throw new HttpError(404, 'Link not found');
+    }),
     revokeShare: (id: Id) => inTx(async (t) => {
       if (!(await t.run('UPDATE shares SET revoked = 1 WHERE id = ?', [id])).changes) throw new HttpError(404, 'Link not found');
       await logIn(t, 'delete', 'share', id, 'Revoked a view-only link');
@@ -899,7 +906,7 @@ export async function openDb(url: string, authToken?: string) {
       await t.run("INSERT INTO visits (key, visitor, share_id, person_id, pages, device, city, ip, last_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now')) ON CONFLICT(key) DO NOTHING", [v.key, v.visitor, v.share_id, person, v.page, v.device, v.city, v.ip]);
       await t.run('DELETE FROM visits WHERE id <= (SELECT MAX(id) FROM visits) - 2000'); // a log, not an archive: it can never fill the free plan
     }),
-    visits: () => read((t) => t.all<Visit>('SELECT v.id, v.at, v.last_at, v.ip, v.visitor, v.person_id, v.pages, v.device, v.city, tr.name AS trip, p.name AS share_person FROM visits v LEFT JOIN shares s ON s.id = v.share_id LEFT JOIN trips tr ON tr.id = s.trip_id LEFT JOIN people p ON p.id = s.person_id ORDER BY v.last_at DESC, v.id DESC LIMIT 1000')),
+    visits: () => read((t) => t.all<Visit>('SELECT v.id, v.share_id, v.at, v.last_at, v.ip, v.visitor, v.person_id, v.pages, v.device, v.city, tr.name AS trip, p.name AS share_person FROM visits v LEFT JOIN shares s ON s.id = v.share_id LEFT JOIN trips tr ON tr.id = s.trip_id LEFT JOIN people p ON p.id = s.person_id ORDER BY v.last_at DESC, v.id DESC LIMIT 1000')),
     forgetVisitor: (visitor: string) => read((t) => t.run('DELETE FROM visits WHERE visitor = ?', [visitor])),
     nameVisitor: (visitor: string, person_id: Id | null) => read((t) => t.run('UPDATE visits SET person_id = ? WHERE visitor = ?', [person_id, visitor])),
 

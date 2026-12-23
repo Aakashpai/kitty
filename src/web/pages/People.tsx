@@ -200,7 +200,7 @@ export function People() {
           )}
         </div>
       )}
-      {isOwner && <Visits />}
+      {isOwner && <Visits linkName={linkWhat} />}
       {sharing && <ShareModal person={sharing} onClose={() => setSharing(null)} />}
     </div>
   );
