@@ -102,7 +102,7 @@ export function TxList({ txs, onSelect, showTrip = true, as }: { txs: Tx[]; onSe
         const meta = [fmtShort(tx.date), txWho(tx, l), tx.category, (showTrip || parts.length > 1) && where, by].filter(Boolean).join(' · ');
         return (
           <button type="button" key={tx.id} className="txrow" onClick={() => onSelect(tx)} data-testid={`tx-row-${tx.id}`}>
-            <TypeIcon type={tx.type} category={tx.category} />
+            <TypeIcon type={tx.type} category={tx.category} description={tx.description} />
             <span className="body">
               <span className="title">{tx.description || TYPE_LABEL[tx.type]}</span>
               <span className="meta">{withReceipt.has(tx.id) && <Paperclip className="clip" aria-label="Has a receipt photo" />}{talk.has(tx.id) && <span className="talk" aria-label={`${talk.get(tx.id)} comments`}><MessageCircle className="clip" />{talk.get(tx.id)} </span>}{meta}</span>

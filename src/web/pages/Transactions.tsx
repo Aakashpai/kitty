@@ -80,7 +80,7 @@ export function Transactions() {
               <tbody>
                 {(state.recurring ?? []).map((r) => (
                   <tr key={r.id}>
-                    <td><span className="who"><TypeIcon type={r.template.type} category={r.template.category} small />{r.template.description || TYPE_LABEL[r.template.type]}</span></td>
+                    <td><span className="who"><TypeIcon type={r.template.type} category={r.template.category} description={r.template.description} small />{r.template.description || TYPE_LABEL[r.template.type]}</span></td>
                     <td className="num"><Money amount={r.template.amount} currency={r.template.currency} /></td>
                     <td className="muted">{r.every === 'weekly' ? 'Every week' : 'Every month'} · next {fmtDate(r.next_date)}</td>
                     <td className="actions"><DangerButton confirm="Stop repeating? Entries already added stay." onConfirm={async () => { try { await api('DELETE', `/api/recurring/${r.id}`); await reload(); } catch (e) { setErr(errorText(e)); } }}>Stop</DangerButton></td>

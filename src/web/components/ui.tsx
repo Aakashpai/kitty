@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { ArrowRightLeft, Banknote, BedDouble, Gift, HandCoins, HeartPulse, Plane, Receipt, ShoppingBag, ShoppingCart, Tag, Ticket, TrendingUp, Undo2, Utensils, Wine, X, Zap, type LucideIcon } from 'lucide-react';
+import { ArrowRightLeft, Banknote, BedDouble, Gift, HandCoins, HeartPulse, Plane, Receipt, ShoppingBag, ShoppingCart, Tag, Ticket, TrainFront, TrendingUp, Undo2, Utensils, Wine, X, Zap, createLucideIcon, type LucideIcon } from 'lucide-react';
 import { formatAmount, type TxType } from '../../engine/index.ts';
 
 /** Kitty's mark: a coin with ears. Inherits currentColor; eyes use --logo-eye (defaults to the primary surface). */
@@ -43,7 +43,22 @@ const CATEGORY_LOOK: Record<string, [LucideIcon, number | null]> = {
   Food: [Utensils, 24], Drinks: [Wine, 330], Groceries: [ShoppingCart, 95], Travel: [Plane, 205], Stay: [BedDouble, 250],
   Shopping: [ShoppingBag, 285], Activities: [Ticket, 160], Health: [HeartPulse, 355], Bills: [Zap, 45], Gifts: [Gift, 310], Expenses: [Receipt, null],
 };
-const lookOf = (category: string | null | undefined) => CATEGORY_LOOK[category || 'Expenses'] ?? [Tag, null];
+// Lucide has no auto rickshaw, so this one is drawn on its 24px grid.
+const TukTuk = createLucideIcon('tuk-tuk', [
+  ['path', { d: 'M2.5 5H13a2 2 0 0 1 1.7 1l3.5 6H19a2 2 0 0 1 2 2v4h-1', key: 'front' }],
+  ['path', { d: 'M4 5v13h1', key: 'back' }],
+  ['path', { d: 'M4 12h6v6', key: 'seat' }],
+  ['path', { d: 'M9 18h7', key: 'floor' }],
+  ['path', { d: 'M14 12h4.2', key: 'dash' }],
+  ['circle', { cx: 7, cy: 18, r: 2, key: 'rear-wheel' }],
+  ['circle', { cx: 18, cy: 18, r: 2, key: 'front-wheel' }],
+]);
+// Not every trip is a flight: the entry's own words pick a closer Travel icon.
+const RIDES: [RegExp, LucideIcon][] = [[/\b(autos?|auto ?rickshaw|rickshaw|tuk[- ]?tuk)\b/i, TukTuk], [/\b(trains?|metro|mrt|railway)\b/i, TrainFront]];
+const lookOf = (category: string | null | undefined, description = ''): [LucideIcon, number | null] => {
+  const [I, h] = CATEGORY_LOOK[category || 'Expenses'] ?? [Tag, null];
+  return [(category === 'Travel' && RIDES.find(([re]) => re.test(description))?.[1]) || I, h];
+};
 const hue = (h: number | null) => (h == null ? undefined : ({ '--h': h }) as CSSProperties);
 
 /** Inline category glyph, tinted with the category's hue (for chips and table rows). */
@@ -53,8 +68,8 @@ export const CategoryGlyph = ({ category }: { category: string | null | undefine
 };
 
 /** Square tile for a row: expenses show their category, everything else its type. */
-export const TypeIcon = ({ type, category, small = false }: { type: TxType; category?: string | null; small?: boolean }) => {
-  const [I, h] = type === 'expense' ? lookOf(category) : [TYPE_ICON[type], null];
+export const TypeIcon = ({ type, category, description, small = false }: { type: TxType; category?: string | null; description?: string; small?: boolean }) => {
+  const [I, h] = type === 'expense' ? lookOf(category, description) : [TYPE_ICON[type], null];
   return <span className={`ticon ${h == null ? type : 'cat'} ${small ? 'sm' : ''}`} style={hue(h)} aria-hidden><I /></span>;
 };
 export const TypeBadge = ({ type }: { type: TxType }) => {
