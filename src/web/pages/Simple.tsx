@@ -5,6 +5,7 @@ import { featureOn, useLedger } from '../store.tsx';
 import { ExportButton, TxList } from '../components/TxList.tsx';
 import { SquareButton } from '../components/BalancesView.tsx';
 import { TxDetail } from '../components/TxDetail.tsx';
+import { GroupBreakdown } from '../components/GroupBreakdown.tsx';
 import { CategorySpend, type CategoryPick } from '../components/CategorySpend.tsx';
 import { Avatar, Money, MoneyList } from '../components/ui.tsx';
 import { ScopeSeg, inScope } from './Transactions.tsx';
@@ -111,6 +112,12 @@ export function SimpleView({ scope, onScope, focus: focusProp }: { scope: string
           {rows.length > 0 && simplify && <div className="panel-foot">Fewer payments, same positions: a debt is passed along only where a real chain of debts already runs, so no amount is ever moved between people the money did not flow through.</div>}
         </div>
       </section>
+      {trip && focus == null && (
+        <section>
+          <h2>Who paid what</h2>
+          <GroupBreakdown trip={trip} txs={txs} onSelect={setSelected} />
+        </section>
+      )}
       <section>
         <h2>{focus != null ? `${own} share of spending` : `Spent${trip ? ` on ${trip.name}` : ''}`}</h2>
         <CategorySpend txs={txs} budget={focus == null ? trip?.budget : null} person={readOnly && focus == null ? undefined : subject} label={isYou ? 'You' : who(subject)} everyone={focus == null} compact selected={cat?.label ?? null} onSelect={setCat} />

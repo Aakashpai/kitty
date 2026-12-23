@@ -7,6 +7,7 @@ import { navigate } from '../router.tsx';
 import { useTxForm } from '../components/txFormContext.ts';
 import { ExportButton, TxList } from '../components/TxList.tsx';
 import { TxDetail } from '../components/TxDetail.tsx';
+import { personTotals } from '../components/GroupBreakdown.tsx';
 import { BalancesView } from '../components/BalancesView.tsx';
 import { CategorySpend, type CategoryPick } from '../components/CategorySpend.tsx';
 import { Avatar, BudgetBar, CategoryGlyph, DangerButton, TripMark, Empty, ErrorBox, Field, Modal, MoneyList, Spinner, Stat, fmtDate, hueStyle, useBusy } from '../components/ui.tsx';
@@ -270,16 +271,7 @@ export function TripView({ trip, shareToken, onRefresh }: { trip: Trip; shareTok
   const hb = computeHomeBalances(txs, rateCtx);
   const myHome = hb.net.get(me.id)?.get(rateCtx.home) ?? 0;
   const foreign = txs.some((t) => t.currency !== rateCtx.home);
-  const members = [...new Set([...trip.members, ...txs.flatMap((t) => [t.payer_id, t.payee_id, ...t.splits.map((s) => s.person_id)]).filter((x): x is Id => x != null)])];
-  const perPerson = members.map((p) => {
-    const paid = new Map<string, number>(), share = new Map<string, number>();
-    for (const tx of txs) {
-      if (tx.type === 'expense' && tx.payer_id === p) addTo(paid, tx.currency, tx.amount);
-      if (tx.type === 'refund' && tx.payer_id === p) addTo(paid, tx.currency, -tx.amount);
-      addTo(share, tx.currency, shareOf(tx, p));
-    }
-    return { p, paid, share, net: b.net.get(p) ?? new Map<string, number>() };
-  });
+  const perPerson = personTotals(trip, txs);
   return (
     <div className="stack">
       <div className="chips">{trip.members.map((m) => <span key={m} className="chip static who"><Avatar id={m} name={people.get(m)?.name ?? '?'} small />{who(m)}</span>)}</div>
