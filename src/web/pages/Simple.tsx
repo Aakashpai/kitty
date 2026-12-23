@@ -11,7 +11,7 @@ import { Avatar, Money, MoneyList } from '../components/ui.tsx';
 import { ScopeSeg, inScope } from './Transactions.tsx';
 
 const RECENT = 8;
-const readSettleMode = () => { try { return localStorage.getItem('settle-mode') === 'simple'; } catch { return false; } };
+const readSettleMode = (simple: boolean) => { try { const m = localStorage.getItem('settle-mode'); return m ? m === 'simple' : simple; } catch { return simple; } };
 
 /** Phone-first summary: your position, who pays whom, what was spent, latest entries. Used by the in-app "Simple view" and by simple share links. */
 export function SimpleView({ scope, onScope, focus: focusProp }: { scope: string; onScope?: (s: string) => void; focus?: Id }) {
@@ -19,8 +19,10 @@ export function SimpleView({ scope, onScope, focus: focusProp }: { scope: string
   const [showAll, setShowAll] = useState(false);
   const [selected, setSelected] = useState<Tx | null>(null);
   const [cat, setCat] = useState<CategoryPick | null>(null);
-  const [simplifyPref, setSimplifyState] = useState(readSettleMode);
-  const simplify = simplifyPref && featureOn(state, 'simplified'); // the owner can switch the option off for everyone
+  const [simplifyPref, setSimplifyState] = useState(() => readSettleMode(readOnly)); // links open on Simplified until the visitor picks Exact
+  // The owner can switch the option off for everyone. A person link holds only that person's entries, so a plan made from it could name other payees than the trip's.
+  const canSimplify = featureOn(state, 'simplified') && state.shared_person_id == null;
+  const simplify = simplifyPref && canSimplify;
   const setSimplify = (v: boolean) => { setSimplifyState(v); try { localStorage.setItem('settle-mode', v ? 'simple' : 'exact'); } catch { /* private mode */ } };
   // A person share link, or the admin opening someone from People: the page speaks about that person and shows only their entries.
   const focus = focusProp ?? (readOnly && state.shared_person_id != null ? me.id : null);
@@ -84,7 +86,7 @@ export function SimpleView({ scope, onScope, focus: focusProp }: { scope: string
       <section>
         <div className="settle-head">
           <h2>Settle up</h2>
-          {featureOn(state, 'simplified') && (
+          {canSimplify && (
             <div className="seg" data-testid="settle-mode">
               <button className={!simplify ? 'on' : ''} onClick={() => setSimplify(false)}>Exact</button>
               <button className={simplify ? 'on' : ''} onClick={() => setSimplify(true)}>Simplified</button>

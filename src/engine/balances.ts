@@ -130,13 +130,9 @@ export function pairwiseDebts(b: Balances): Debt[] {
   return out.sort(byDebt);
 }
 
-/** Simplified settle-up: per currency, whichever is shorter; on a tie, debts stay along real chains. The greedy plan alone can be the longer one. */
+/** Simplified settle-up. People are matched in a fixed order, not by size, so when one payment is recorded every other line stays as it was. */
 export function simplifiedDebts(b: Balances): Debt[] {
-  const chains = forwardDebts(pairwiseDebts(b)), plan = settlementPlan(b.net);
-  return [...new Set(chains.map((d) => d.currency))].flatMap((cur) => {
-    const real = chains.filter((d) => d.currency === cur), few = plan.filter((d) => d.currency === cur);
-    return few.length < real.length ? few : real;
-  });
+  return settlementPlan(b.net, (x, y) => x.id - y.id);
 }
 
 /**
@@ -168,9 +164,9 @@ export function forwardDebts(debts: Debt[]): Debt[] {
 
 /**
  * Minimal set of payments that settles everyone's net position, one currency at a time.
- * Greedy largest-debtor-pays-largest-creditor; deterministic (ties broken by person id).
+ * Greedy largest-debtor-pays-largest-creditor; deterministic (ties broken by person id), unless another order is given.
  */
-export function settlementPlan(net: Balances['net']): Debt[] {
+export function settlementPlan(net: Balances['net'], order = (x: { id: Id; amt: number }, y: { id: Id; amt: number }) => Math.abs(y.amt) - Math.abs(x.amt) || x.id - y.id): Debt[] {
   const byCur = new Map<string, { id: Id; amt: number }[]>();
   for (const [id, m] of net) {
     for (const [cur, amt] of m) {
@@ -182,7 +178,6 @@ export function settlementPlan(net: Balances['net']): Debt[] {
   }
   const plan: Debt[] = [];
   for (const [currency, list] of [...byCur].sort(([a], [b]) => a.localeCompare(b))) {
-    const order = (x: { id: Id; amt: number }, y: { id: Id; amt: number }) => Math.abs(y.amt) - Math.abs(x.amt) || x.id - y.id;
     const creditors = list.filter((x) => x.amt > 0).sort(order).map((x) => ({ id: x.id, left: x.amt }));
     const debtors = list.filter((x) => x.amt < 0).sort(order).map((x) => ({ id: x.id, left: -x.amt }));
     let i = 0, j = 0;
