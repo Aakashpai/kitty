@@ -184,9 +184,11 @@ export function Overview() {
           <div className="panel">
             <div className="panel-head"><h3>Activity</h3></div>
             <div className="panel-body">
-              <ul className="activity">
-                {state.activity.slice(0, 8).map((a) => <li key={a.id}><time>{fmtWhen(a.at)}</time><span>{a.summary}</span></li>)}
-              </ul>
+              {state.activity.length === 0 ? <p className="faint" style={{ margin: 0 }}>Nothing yet. Changes you make show up here.</p> : (
+                <ul className="activity">
+                  {state.activity.slice(0, 8).map((a) => <li key={a.id}><time>{fmtWhen(a.at)}</time><span>{a.summary}</span></li>)}
+                </ul>
+              )}
             </div>
           </div>
         </div>

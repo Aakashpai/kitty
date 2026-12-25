@@ -365,7 +365,7 @@ function TripDetail({ trip }: { trip: Trip }) {
           <div className="sub">{trip.start_date ? `${fmtDate(trip.start_date)} – ${fmtDate(trip.end_date)} · ` : ''}{trip.currency}{trip.notes ? ` · ${trip.notes}` : ''}</div>
         </div>
         <div className="row">
-          <button onClick={() => setApplePay(true)} data-testid="apple-pay"><Smartphone />iPhone shortcuts</button>
+          {!state.sample && <button onClick={() => setApplePay(true)} data-testid="apple-pay"><Smartphone />iPhone shortcuts</button>}
           {featureOn(state, 'shares') && <button onClick={() => setShare(true)} data-testid="share-trip"><Link2 />{linkCount ? `Shared (${linkCount})` : 'Share'}</button>}
           {owner && <button onClick={() => setEdit(true)} data-testid="edit-trip"><Pencil />Edit</button>}
           {owner && !trip.closed && <button disabled={busy} onClick={() => setClosed(1)} data-testid="close-trip"><Lock />Close trip</button>}

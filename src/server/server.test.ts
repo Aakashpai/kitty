@@ -1,7 +1,7 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { computeBalances, pairwiseDebts, type LedgerState, type Tx } from '../engine/index.ts';
-import { createApp } from './app.ts';
+import { createApp, sampleOn } from './app.ts';
 import { seed } from './seed.ts';
 
 const SECRET = 'test-secret';
@@ -16,10 +16,10 @@ after(() => { app.server.close(); app.db.close(); });
 
 type Json = Record<string, unknown> & { error?: string; details?: string[] };
 /** A tiny browser: remembers the session cookie between calls. */
-const jar = (base = app.base) => {
+const jar = (base = app.base, from: Record<string, string> = {}) => {
   let cookie = '';
   const call = async (method: string, path: string, body?: unknown) => {
-    const res = await fetch(base + path, { method, headers: { 'content-type': 'application/json', cookie }, body: body === undefined ? undefined : JSON.stringify(body) });
+    const res = await fetch(base + path, { method, headers: { 'content-type': 'application/json', cookie, ...from }, body: body === undefined ? undefined : JSON.stringify(body) });
     const sc = res.headers.get('set-cookie');
     if (sc) cookie = sc.split(';')[0]!;
     return { status: res.status, json: (await res.json().catch(() => ({}))) as Json };
@@ -384,6 +384,196 @@ test('feature flags: known keys and booleans only, carried in settings and on sh
   const share = (await owner.ok('POST', '/api/shares', { trip_id: trip.id })) as unknown as { token: string };
   assert.deepEqual(((await anon.ok('GET', `/api/shared/${share.token}`)) as unknown as LedgerState).settings.flags, { simplified: false, plan: true }, 'links see the same switches');
   await owner.ok('PUT', '/api/settings', { flags: {} });
+});
+
+test('sample ledger: a way in with no account, kept apart from the real ledger, refusing everything but ledger edits', async () => {
+  const real = await createApp({ url: ':memory:', staticDir: null, secret: SECRET, sample: true, owner: { email: 'real@example.com', name: 'Real', password: 'kitty-pass' } });
+  await new Promise<void>((r) => real.server.listen(0, r));
+  const base = `http://localhost:${(real.server.address() as { port: number }).port}`;
+  // as deployed: the owner comes from the environment, and the sample must not pick that up
+  Object.assign(process.env, { OWNER_EMAIL: 'env@example.com', OWNER_PASSWORD: 'env-password' });
+  try {
+    // off unless asked for: no entry point, and the cookie alone opens nothing
+    assert.equal((await anon.call('POST', '/api/auth/sample')).status, 404);
+    assert.equal((await fetch(app.base + '/api/state', { headers: { cookie: 'kitty_sample=abcdefgh12345678' } })).status, 401);
+    assert.equal((await fetch(base + '/api/state', { headers: { cookie: 'kitty_sample=1' } })).status, 401, 'a cookie that is not an id opens nothing');
+    for (const path of ['/api/state', '/api/nowhere']) assert.notEqual((await fetch(base + path, { headers: { cookie: 'kitty_sample=%' } })).status, 500, 'a cookie that is not percent-encoding is not a server error');
+    // the switch: anything that reads as off turns it off
+    assert.deepEqual(['off', 'OFF', ' off ', 'false', 'False', '0'].map(sampleOn), [false, false, false, false, false, false]);
+    assert.deepEqual([undefined, '', 'on', '1', 'true'].map(sampleOn), [true, true, true, true, true]);
+    // another website cannot send a browser into the sample; the page itself can
+    const host = new URL(base).host;
+    for (const from of [{ 'sec-fetch-site': 'cross-site' }, { 'sec-fetch-site': 'same-site' }, { origin: 'https://evil.example' }, { origin: 'null' }, { origin: `http://${host}`, 'sec-fetch-site': 'cross-site' }] as Record<string, string>[]) {
+      const r = await fetch(base + '/api/auth/sample', { method: 'POST', headers: from });
+      assert.equal(r.status, 403, JSON.stringify(from));
+      assert.equal(r.headers.get('set-cookie'), null);
+    }
+    assert.equal((await fetch(base + '/api/auth/sample', { method: 'POST', headers: { origin: `http://${host}`, 'sec-fetch-site': 'same-origin' } })).status, 200);
+
+    const me = jar(base);
+    await me.ok('POST', '/api/auth/login', { email: 'real@example.com', password: 'kitty-pass' });
+    const myTrip = (await me.ok('POST', '/api/trips', { name: 'Real trip', currency: 'INR', members: [(await me.state()).people[0]!.id] })).id as number;
+    const myLink = (await me.ok('POST', '/api/shares', { trip_id: myTrip })).token as string;
+    assert.ok(!myLink.startsWith('sample_'));
+
+    const v = jar(base);
+    assert.equal((await v.ok('GET', '/api/auth/status')).sample, true);
+    assert.equal((await v.call('GET', '/api/state')).status, 401);
+    const trip = (await v.ok('POST', '/api/auth/sample')).trip as number;
+    const s = await v.state();
+    assert.equal(s.sample, true);
+    assert.equal((await v.ok('GET', '/api/auth/status')).sample, true, 'the sign-in page still offers the sample if this browser lands there');
+    // the owner-only reads the pages make stay in the sample (People asks for visits): none may fall through to the real ledger's 401
+    assert.deepEqual(await v.ok('GET', '/api/visits'), []);
+    assert.equal((await v.call('DELETE', '/api/invites/1')).status, 403);
+    assert.equal((await v.call('PUT', '/api/visitors/abcdefgh12345678', {})).status, 403);
+    assert.equal(s.user?.email, 'sam@example.com');
+    assert.deepEqual(s.users?.map((u) => u.email), ['sam@example.com']);
+    assert.ok(s.people.some((p) => p.name === 'Alice') && !s.people.some((p) => p.name === 'Real'));
+    assert.ok(!s.trips.some((t) => t.name === 'Real trip'));
+    const live = s.trips.find((t) => t.id === trip)!;
+    const today = new Date().toISOString().slice(0, 10);
+    assert.ok(live.start_date! <= today && today <= live.end_date!, 'lands on a trip that is on today');
+    assert.ok(s.plan!.some((p) => p.trip_id === trip && p.kind === 'booking'));
+    // nothing real comes out of a backup taken in the sample
+    assert.ok(!JSON.stringify(await v.ok('GET', '/api/backup')).includes('real@example.com'));
+
+    // ledger edits work, and land only in the sample
+    const sam = s.people.find((p) => p.is_me)!.id;
+    const tea = await v.ok('POST', '/api/transactions', { type: 'expense', date: today, description: 'Tea', currency: 'JPY', amount: 400, payer_id: sam, trip_id: trip, split_method: 'equal', splits: [{ person_id: sam, amount: 400 }] });
+    assert.ok((await v.state()).transactions.some((t) => t.id === tea.id));
+    assert.equal((await me.state()).transactions.length, 0);
+    await v.ok('POST', `/api/trips/${trip}/plan`, { kind: 'pack', title: 'Umbrella' });
+    await v.ok('POST', '/api/people', { name: 'Dev' });
+    assert.ok(!(await me.state()).people.some((p) => p.name === 'Dev'));
+
+    // everything that could fill storage, reach outside or change who can get in is refused
+    const png = 'data:image/png;base64,iVBORw0KGgo=';
+    const refused: [string, string, unknown?][] = [
+      ['POST', `/api/transactions/${tea.id}/receipts`, { data: png }],
+      ['POST', `/api/plan/${s.plan![0]!.id}/image`, { data: png }],
+      ['POST', '/api/docs/vault', { salt: 'c2FsdHNhbHQ', check_iv: 'aXZpdml2aXY', check_ct: 'Y3RjdGN0Y3Q' }],
+      ['POST', '/api/docs/folders', { name: 'Passports' }],
+      ['POST', '/api/docs/upload', { folder_id: 1, size: 10 }],
+      ['POST', '/api/docs', { folder_id: 1, name: 'x', mime: 'text/plain', size: 1, storage_key: 'd1_abcdefgh12345678', iv: 'aXZpdml2aXY' }],
+      ['POST', '/api/push', { endpoint: 'https://push.example.com/x', keys: { p256dh: 'k', auth: 'a' } }],
+      ['POST', '/api/keys'],
+      ['POST', '/api/shortcut', { amount: '100' }],
+      ['POST', '/api/invites', { person_id: sam }],
+      ['POST', '/api/auth/password', { current: '-', next: 'something-long' }],
+      ['POST', '/api/auth/login', { email: 'real@example.com', password: 'kitty-pass' }],
+      ['POST', '/api/auth/setup', { email: 'x@example.com', name: 'X', password: 'longenough' }],
+      ['PUT', '/api/settings', { home_currency: 'USD' }],
+      ['POST', '/api/restore', {}],
+      ['POST', '/api/snapshot'],
+      ['POST', '/api/seed'],
+      ['DELETE', '/api/activity'],
+      ['DELETE', '/api/users/1'],
+    ];
+    for (const [method, path, body] of refused) {
+      const r = await v.call(method, path, body);
+      assert.equal(r.status, 403, `${method} ${path}`);
+      assert.match(r.json.error!, /switched off in the sample/);
+    }
+    assert.equal((await v.raw('PUT', '/api/docs/blob/d1_abcdefgh12345678?n=0', new Uint8Array(16))).status, 403);
+    assert.equal((await v.call('POST', '/api/people', { name: 'x'.repeat(40_000) })).status, 413, 'no large bodies');
+    assert.equal(((await v.ok('GET', '/api/docs')) as { storage?: string }).storage, 'db', 'the sample never gets the bucket');
+
+    // every visitor has a copy of their own: nobody sees what somebody else typed, and coming in again starts clean
+    await v.ok('PUT', `/api/trips/${trip}`, { ...live, name: 'Scribbled on' });
+    const w = jar(base);
+    await w.ok('POST', '/api/auth/sample');
+    const theirs = await w.state();
+    assert.ok(!theirs.trips.some((t) => t.name === 'Scribbled on') && !theirs.transactions.some((t) => t.description === 'Tea'));
+    assert.ok((await v.state()).trips.some((t) => t.name === 'Scribbled on'));
+    // a cookie this server holds no copy for (a restart) gets a fresh one, not the sign-in page
+    const cold = (await (await fetch(base + '/api/state', { headers: { cookie: 'kitty_sample=abcdefgh12345678' } })).json()) as LedgerState;
+    assert.ok(cold.sample && !cold.trips.some((t) => t.name === 'Scribbled on'));
+
+    // a share link made in the sample says it is sample data and opens only in the browser that made it;
+    // real links still open from a browser that is in the sample
+    const link = (await v.ok('POST', '/api/shares', { trip_id: trip })).token as string;
+    assert.ok(link.startsWith('sample_'));
+    const shared = (await v.ok('GET', `/api/shared/${link}`)) as unknown as LedgerState;
+    assert.equal(shared.trips[0]!.id, trip);
+    assert.equal(shared.sample, true);
+    assert.equal((await jar(base).call('GET', `/api/shared/${link}`)).status, 404);
+    assert.equal((await w.call('GET', `/api/shared/${link}`)).status, 404);
+    assert.equal((await me.call('GET', `/api/shared/${link}`)).status, 404);
+    const realShared = (await v.ok('GET', `/api/shared/${myLink}`)) as unknown as LedgerState;
+    assert.equal(realShared.trips[0]!.name, 'Real trip');
+    assert.equal(realShared.sample, undefined);
+
+    // in a browser that is also signed in for real: the sample shows while its cookie is there, and leaving it keeps the real session
+    const session = (await fetch(base + '/api/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: 'real@example.com', password: 'kitty-pass' }) })).headers.get('set-cookie')!.split(';')[0]!;
+    const both = { cookie: `${session}; kitty_sample=abcdefgh12345678` };
+    assert.equal(((await (await fetch(base + '/api/state', { headers: both })).json()) as LedgerState).sample, true);
+    const out = await fetch(base + '/api/auth/logout', { method: 'POST', headers: both });
+    assert.match(out.headers.get('set-cookie')!, /^kitty_sample=;.*Max-Age=0/);
+    const mine = (await (await fetch(base + '/api/state', { headers: { cookie: session } })).json()) as LedgerState;
+    assert.equal(mine.user?.email, 'real@example.com');
+    assert.equal(mine.sample, undefined);
+
+    // accepting a real invite from a browser that had looked at the sample drops the sample's cookie with it
+    const guest = (await me.ok('POST', '/api/people', { name: 'Guest' })).id as number;
+    const invite = (await me.ok('POST', '/api/invites', { person_id: guest })).token as string;
+    const joined = await fetch(base + `/api/invites/${invite}/accept`, { method: 'POST', headers: { cookie: 'kitty_sample=abcdefgh12345678', 'content-type': 'application/json' }, body: JSON.stringify({ email: 'guest@example.com', password: 'guest-password' }) });
+    assert.equal(joined.status, 200);
+    assert.match(joined.headers.get('set-cookie')!, /ledger_session=[^;]+;.*kitty_sample=;.*Max-Age=0/);
+
+    // it starts over after enough writes, so it cannot grow
+    for (let i = 0; i < 300; i++) await v.call('POST', '/api/seen');
+    const again = await v.state();
+    assert.ok(!again.transactions.some((t) => t.description === 'Tea') && !again.people.some((p) => p.name === 'Dev'));
+    assert.equal(again.transactions.length, s.transactions.length);
+
+    // only a dozen copies are kept. One address opening many pushes out only its own;
+    // many addresses push out whoever used theirs longest ago, so a visitor who is in the middle of something keeps it
+    const at = (ip: string) => jar(base, { 'x-forwarded-for': ip });
+    await w.ok('POST', '/api/people', { name: 'Wren' });
+    const busy = at('20.0.0.1');
+    await busy.ok('POST', '/api/auth/sample');
+    await busy.ok('POST', '/api/people', { name: 'Finch' });
+    for (let i = 0; i < 12; i++) await at('30.0.0.1').ok('POST', '/api/auth/sample');
+    assert.ok((await w.state()).people.some((p) => p.name === 'Wren'), 'one address cannot empty the rest');
+    for (let i = 0; i < 12; i++) {
+      await at(`40.0.0.${i}`).ok('POST', '/api/auth/sample');
+      if (i < 11) assert.ok((await busy.state()).people.some((p) => p.name === 'Finch'));
+    }
+    assert.ok((await busy.state()).people.some((p) => p.name === 'Finch'), 'the copy in use outlives a dozen newer ones');
+    assert.ok(!(await w.state()).people.some((p) => p.name === 'Wren'), 'the idle one went');
+
+    // one address cannot keep opening new ones
+    let opened = 0;
+    while ((await jar(base).call('POST', '/api/auth/sample')).status === 200 && opened < 100) opened += 1;
+    assert.ok(opened < 30, `stopped after ${opened}`);
+    assert.equal((await jar(base).call('POST', '/api/auth/sample')).status, 429);
+    assert.equal((await me.state()).user?.email, 'real@example.com', 'the real ledger is not locked with it');
+    // a browser at that address still holding a cookie for a copy that is gone is not stuck: the cookie goes and the sign-in page works
+    const gone = { cookie: 'kitty_sample=zyxwvuts87654321' };
+    const stale = await fetch(base + '/api/state', { headers: gone });
+    assert.equal(stale.status, 401);
+    assert.match(stale.headers.get('set-cookie')!, /^kitty_sample=;.*Max-Age=0/);
+    assert.equal((await fetch(base + '/api/auth/status', { headers: gone })).status, 200);
+    const signIn = await fetch(base + '/api/auth/login', { method: 'POST', headers: { ...gone, 'content-type': 'application/json' }, body: JSON.stringify({ email: 'real@example.com', password: 'kitty-pass' }) });
+    assert.equal(signIn.status, 200);
+    assert.match(signIn.headers.get('set-cookie')!, /ledger_session=[^;]+;/);
+    const leave = await fetch(base + '/api/auth/logout', { method: 'POST', headers: gone });
+    assert.equal(leave.status, 200);
+    assert.match(leave.headers.get('set-cookie')!, /^kitty_sample=;.*Max-Age=0/);
+
+    // and all addresses together cannot open more than sixty a minute
+    let everywhere = 0;
+    while ((await at(`60.0.${everywhere}.1`).call('POST', '/api/auth/sample')).status === 200 && everywhere < 100) everywhere += 1;
+    assert.ok(everywhere <= 60, `stopped after ${everywhere}`);
+    assert.equal((await at('70.0.0.1').call('POST', '/api/auth/sample')).status, 429);
+    assert.equal((await me.state()).user?.email, 'real@example.com');
+  } finally {
+    delete process.env.OWNER_EMAIL;
+    delete process.env.OWNER_PASSWORD;
+    real.server.close();
+    real.db.close();
+  }
 });
 
 test('login lockout after repeated failures (runs last: it locks this IP)', async () => {

@@ -48,10 +48,12 @@ export function ShortcutSetup({ trip }: { trip: Trip }) {
   return (
     <div className="stack" data-testid="shortcut-setup">
       <div className="info-box small" data-testid="shortcut-status">
+        <span>{/* one flex item, so the sentence wraps as a sentence */}
         {trip.closed ? `${trip.name} is closed, so the shortcut won’t ask about it.`
           : trip.start_date && trip.end_date ? <>From <strong>{fmtDate(trip.start_date)}</strong> to <strong>{fmtDate(trip.end_date)}</strong>, every Apple Pay payment pops up “add to {trip.name}?” with <em>Split with the group</em>, <em>Just me</em>, <em>Edit in Kitty</em> or <em>Skip</em>. Other days stay silent.</>
           : <>Give {trip.name} a start and end date (Edit) so the shortcut knows when to ask.</>}
         {' '}Set up once per iPhone; every trip with dates then works by itself.
+        </span>
       </div>
 
       <section className="stack tight">

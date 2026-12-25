@@ -97,7 +97,7 @@ export function People() {
                     <div className="title">
                       <a href={`#/people/${p.id}`} className="person-link" data-testid={`open-person-${p.id}`}>{p.name}</a>
                       {p.is_me ? <span className="badge">you</span> : null}
-                      {u && <span className="badge">can sign in</span>}
+                      {u && !state.sample && <span className="badge">can sign in</span>}
                       {inv && <span className="badge">invited</span>}
                       {p.archived ? <span className="badge">archived</span> : null}
                     </div>
@@ -118,7 +118,7 @@ export function People() {
                   )}
                 </div>
                 <div className="actions row" style={{ flexWrap: 'nowrap', gap: 4 }}>
-                  {isOwner && !p.is_me && !u && !inv && !p.archived && (
+                  {isOwner && !state.sample && !p.is_me && !u && !inv && !p.archived && (
                     <button className="small" disabled={busy} onClick={() => void run(() => api('POST', '/api/invites', { person_id: p.id }))} data-testid={`invite-${p.id}`}><UserPlus />Invite</button>
                   )}
                   {isOwner && inv && (
@@ -141,7 +141,7 @@ export function People() {
         <div className="panel-foot">The {home} figure values card charges at their real {home} amount and everything else at your set rates; the small line is the exact position per currency. Group-wide balances between friends are on the Balances page.</div>
       </div>
       {isOwner && state.people.length <= 1 && <Empty title="Just you so far">Add the friends you travel with; they only need a login if they want to see the ledger themselves.</Empty>}
-      {isOwner && (
+      {isOwner && !state.sample && ( // the sample has no logins to hand out
         <div className="panel" data-testid="access-panel">
           <div className="panel-head"><h3>Who can sign in</h3><span className="faint small">Invite links work once and expire after 7 days</span></div>
           <div className="table-wrap">
@@ -200,7 +200,7 @@ export function People() {
           )}
         </div>
       )}
-      {isOwner && <Visits linkName={linkWhat} />}
+      {isOwner && !state.sample && <Visits linkName={linkWhat} />}
       {sharing && <ShareModal person={sharing} onClose={() => setSharing(null)} />}
     </div>
   );

@@ -138,22 +138,24 @@ export function Reports() {
         <GroupTable title="Paid by" groups={byPayer} note="Who fronted the money, refunds subtracted." />
       </div>
       <div className="panel">
-        <div className="panel-head"><h3>Exports, backup & restore</h3></div>
+        <div className="panel-head"><h3>{state.sample ? 'Exports' : 'Exports, backup & restore'}</h3></div>
         <div className="panel-body stack">
           <div className="row">
             <button onClick={exportCsv} data-testid="export-csv"><Download />Excel (CSV) of this range</button>
             {owner && <>
               <button disabled={busy} onClick={() => void backup()} data-testid="download-backup">{busy ? <Spinner /> : <Download />}Full backup (JSON)</button>
+              {!state.sample && <> {/* the sample has no database file, and refuses restore and clearing */}
               <button disabled={busy} onClick={() => void snapshot()}><Database />Snapshot database file</button>
               <label className="btn">
                 <Upload />Restore from backup… <input ref={fileRef} type="file" accept="application/json,.json" style={{ display: 'none' }} disabled={busy} onChange={(e) => { const f = e.target.files?.[0]; if (f) restore(f); }} data-testid="restore-file" />
               </label>
               <DangerButton small={false} confirm="Clear the whole activity log? Per-transaction history and delete snapshots go with it." onConfirm={async () => { await api('DELETE', '/api/activity'); await reload(); setMsg('Activity log cleared.'); setErr(null); }}><Eraser />Clear activity log</DangerButton>
+              </>}
             </>}
           </div>
           {msg && <div className="ok-box">{msg}</div>}
           <ErrorBox error={err} />
-          <p className="faint small">The database is <code>data/ledger.db</code> in the project folder; copying that file is also a complete backup.</p>
+          {!state.sample && <p className="faint small">The database is <code>data/ledger.db</code> in the project folder; copying that file is also a complete backup.</p>}
         </div>
       </div>
     </div>

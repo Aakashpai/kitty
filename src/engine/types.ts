@@ -224,6 +224,7 @@ export interface LedgerState extends LedgerCtx {
   shared_bookings_only?: boolean; // family links: bookings only
   shared_tracked?: boolean; // share links: opening this one is recorded
   as_of?: string; // share links: when the server sent this copy (an offline phone shows an older one)
+  sample?: boolean; // the sample ledger from the sign-in page: made-up data that starts over now and then
   users?: UserPublic[]; // owner only
   invites?: Invite[]; // owner only
 }

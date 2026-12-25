@@ -169,6 +169,20 @@ export function AccountModal({ onClose }: { onClose: () => void }) {
       setBusy(false);
     }
   };
+  // The sample ledger has no account behind it, and the server refuses everything else this dialog does.
+  if (state.sample) {
+    return (
+      <Modal title="Your account" onClose={onClose}>
+        <div className="stack" data-testid="account-sample">
+          <dl className="kv">
+            <div style={{ display: 'contents' }}><dt>Name</dt><dd>{user?.name}</dd></div>
+            <div style={{ display: 'contents' }}><dt>Ledger</dt><dd>Sample data</dd></div>
+          </dl>
+          <p className="muted small" style={{ margin: 0 }}>This is the sample, so there is no account here. Notifications, feature switches and passwords are switched off; entries, trips, people and share links can all be changed.</p>
+        </div>
+      </Modal>
+    );
+  }
   return (
     <Modal title="Your account" onClose={onClose}>
       <div className="stack">

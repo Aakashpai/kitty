@@ -31,6 +31,31 @@ class Raw {
 }
 const COOKIE = 'ledger_session';
 
+// The sample ledger a visitor opens from the sign-in page. It is a second copy of this app on its own in-memory
+// database, so nothing in it can reach the real ledger, its documents or its storage. These are the only writes it takes:
+// entries, trips, people, accounts and share links of its own. No uploads, logins, keys, push, settings or restores.
+const SAMPLE_COOKIE = 'kitty_sample';
+const SAMPLE_TOKEN = 'sample_'; // share links made in the sample start with this; they open only in the browser that made them
+const SAMPLE_WRITES = /^\/api\/(auth\/logout|seen|transactions(\/\d+(\/comments)?)?|comments\/\d+|recurring\/\d+|trips(\/\d+(\/plan)?)?|plan\/\d+(\/(choose|vote))?|people(\/\d+)?|accounts(\/\d+)?|reconciliations(\/\d+)?|shares(\/\d+)?|shared\/[\w-]+\/plan\/\d+\/(vote|done))$/;
+const SAMPLE_ID = /^[\w-]{16}$/; // the cookie's value: which visitor's copy
+/** "METHOD path" of the public routes that go to the real ledger even from a browser that is in the sample: real share
+ *  links and invites, and recording a visit. Everything else from that browser stays in its sample. */
+const SAMPLE_REAL = /^(GET \/api\/health|POST \/api\/visits|GET \/api\/invites\/[\w-]+|POST \/api\/invites\/[\w-]+\/accept|[A-Z]+ \/api\/shared\/(?!sample_).*|GET \/api\/docs\/shared\/.*)$/;
+const SAMPLE_MAX = 12; // copies kept at once, one per visitor; the one used longest ago goes first
+const SAMPLE_PER_IP = 3; // of those, from one address (an office shares one), so no address can push everyone else out
+const SAMPLE_MAX_WRITES = 300; // then it starts again from the seed, so it cannot grow
+const SAMPLE_MAX_AGE = 6 * 3_600_000; // and at least this often, so the sample trip stays on today's dates
+const SAMPLE_MAX_BODY = 32_000;
+/** KITTY_SAMPLE: the sample is on unless this says off. */
+export const sampleOn = (v: string | undefined) => !/^(off|false|0)$/i.test((v ?? '').trim());
+/** A request another website made this browser send. The way into the sample refuses those, so no page can switch a signed-in browser into it. */
+const crossSite = (req: IncomingMessage) => {
+  const site = req.headers['sec-fetch-site'];
+  const origin = req.headers.origin;
+  return (!!site && site !== 'same-origin' && site !== 'none') || (!!origin && URL.parse(origin)?.host !== req.headers.host);
+};
+const SAMPLE_OFF = 'That part is switched off in the sample. Entries, trips, people and share links can be changed here.';
+
 const str = (v: unknown, label: string, max = 100): string => {
   const s = String(v ?? '').trim();
   if (!s) throw new HttpError(400, `${label} is required`);
@@ -115,6 +140,8 @@ export interface AppOptions {
   staticDir?: string | null; // serve the built web app from here (null on Vercel)
   trustProxy?: boolean;
   owner?: { email: string; name: string; password: string }; // creates the owner on first boot (also read from OWNER_* env)
+  sample?: boolean; // the sign-in page offers a sample ledger to look around in (KITTY_SAMPLE=off turns it off)
+  sandbox?: boolean; // internal: this app is that sample ledger
 }
 
 export async function createApp(opts: AppOptions) {
@@ -127,12 +154,54 @@ export async function createApp(opts: AppOptions) {
   }
   const staticDir = opts.staticDir === undefined ? resolve('dist') : opts.staticDir;
   // First boot on a fresh database: create the owner from configuration so the live site never shows a setup page.
-  const owner = opts.owner ?? (process.env.OWNER_EMAIL && process.env.OWNER_PASSWORD ? { email: process.env.OWNER_EMAIL, name: process.env.OWNER_NAME ?? 'Owner', password: process.env.OWNER_PASSWORD } : undefined);
+  const owner = opts.sandbox ? undefined : opts.owner ?? (process.env.OWNER_EMAIL && process.env.OWNER_PASSWORD ? { email: process.env.OWNER_EMAIL, name: process.env.OWNER_NAME ?? 'Owner', password: process.env.OWNER_PASSWORD } : undefined);
   if (owner && (await db.userCount()) === 0) {
     const me = (await db.loadState(null)).people.find((p) => p.is_me);
     if (!me) throw new Error('No "me" person configured');
     await db.createUser({ email: email(owner.email), name: str(owner.name, 'Name'), password_hash: await hashPassword(password(owner.password)), role: 'owner', person_id: me.id });
   }
+  // The sample ledger itself: seeded, and everyone in it is the same made-up owner. Nobody can sign in as them.
+  const sandbox = !!opts.sandbox;
+  let sampleUser: UserPublic | null = null;
+  if (sandbox) {
+    sampleUser = await db.createUser({ email: 'sam@example.com', name: 'Sam', password_hash: '-', role: 'owner', person_id: (await db.loadState(null)).people.find((p) => p.is_me)?.id ?? null });
+    await seed(db);
+    await db.setSetting('flags', JSON.stringify({ documents: false })); // the vault needs uploads, which the sample refuses
+    await db.clearActivity(); // so the activity list shows what a visitor did, not the seeding
+  }
+  // Each visitor gets a copy of their own, so nobody opens the sample to find what a stranger typed into it.
+  type Sample = { app: ReturnType<typeof createApp>; ip: string; born: number; writes: number; busy: number; used: boolean };
+  const samples = new Map<string, Sample>(); // least recently used first
+  const dropSample = (id: string) => {
+    const old = samples.get(id);
+    samples.delete(id);
+    if (!old) return;
+    const close = () => void old.app.then((a) => a.db.close()).catch(() => undefined);
+    // After requests in flight have finished. One that never served any (opened in a burst and pushed straight out) goes now, so they do not pile up.
+    if (old.used || old.busy) setTimeout(close, 30_000).unref();
+    else close();
+  };
+  const liveSample = (id: string) => {
+    const s = samples.get(id);
+    if (s && s.writes < SAMPLE_MAX_WRITES && Date.now() - s.born <= SAMPLE_MAX_AGE) {
+      samples.delete(id); // back of the queue: a visitor who is using theirs is the last to lose it
+      samples.set(id, s);
+      return s;
+    }
+    dropSample(id);
+    return undefined;
+  };
+  const newSample = (id: string, ip: string) => {
+    // Room is made from the same address's copies first, so opening many only costs the one opening them.
+    const mine = [...samples].filter(([, x]) => x.ip === ip);
+    if (mine.length >= SAMPLE_PER_IP || samples.size >= SAMPLE_MAX) dropSample(mine[0]?.[0] ?? samples.keys().next().value!);
+    const s: Sample = { app: createApp({ url: ':memory:', secret, staticDir: null, sandbox: true }), ip, born: Date.now(), writes: 0, busy: 0, used: false };
+    samples.set(id, s);
+    s.app.catch(() => { if (samples.get(id) === s) samples.delete(id); });
+    return s;
+  };
+  const sampleLimiter = new RateLimiter(30); // new copies per address in 15 minutes
+  const sampleGlobal = new RateLimiter(60, 60_000); // and from everywhere in a minute: building one takes time the real ledger's requests wait behind
   const limiter = new RateLimiter();
   const routes: { method: string; re: RegExp; keys: string[]; access: Access; handler: Handler; raw: boolean }[] = [];
   const route = (method: string, path: string, access: Access, handler: Handler, opts: { raw?: boolean } = {}) => {
@@ -152,17 +221,18 @@ export async function createApp(opts: AppOptions) {
     return p;
   };
   const clientIp = (req: IncomingMessage) => (opts.trustProxy !== false ? String(req.headers['x-forwarded-for'] ?? '').split(',')[0]?.trim() : '') || req.socket.remoteAddress || 'unknown';
-  const setSessionCookie = (c: Ctx, value: string | null) => {
-    const secure = c.req.headers['x-forwarded-proto'] === 'https' || process.env.VERCEL ? '; Secure' : '';
-    c.res.setHeader('set-cookie', `${COOKIE}=${value ?? ''}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${value ? 30 * 86_400 : 0}${secure}`);
+  const setCookie = (req: IncomingMessage, res: ServerResponse, name: string, value: string | null, days: number) => {
+    const secure = req.headers['x-forwarded-proto'] === 'https' || process.env.VERCEL ? '; Secure' : '';
+    res.appendHeader('set-cookie', `${name}=${value ?? ''}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${value ? days * 86_400 : 0}${secure}`);
   };
+  const setSessionCookie = (c: Ctx, value: string | null) => setCookie(c.req, c.res, COOKIE, value, 30);
 
   // --- health & auth ------------------------------------------------------------------------
   route('GET', '/api/health', 'public', async () => {
     await db.ping();
     return { ok: true, time: new Date().toISOString() };
   });
-  route('GET', '/api/auth/status', 'public', async (c) => ({ needsSetup: (await db.userCount()) === 0, user: c.user }));
+  route('GET', '/api/auth/status', 'public', async (c) => ({ needsSetup: (await db.userCount()) === 0, user: c.user, ...(opts.sample || sandbox ? { sample: true } : {}) }));
   route('POST', '/api/auth/setup', 'public', async (c) => {
     if ((await db.userCount()) > 0) throw new HttpError(409, 'Already set up. Sign in instead.');
     const me = await ownerPerson();
@@ -184,7 +254,8 @@ export async function createApp(opts: AppOptions) {
     const { password_hash: _ph, ...user } = u;
     return { user };
   });
-  route('POST', '/api/auth/logout', 'public', (c) => (setSessionCookie(c, null), { ok: true }));
+  // Leaving the sample only drops its own cookie: a real session in the same browser stays signed in.
+  route('POST', '/api/auth/logout', 'public', (c) => (sandbox ? setCookie(c.req, c.res, SAMPLE_COOKIE, null, 0) : setSessionCookie(c, null), { ok: true }));
   route('POST', '/api/auth/password', 'user', async (c) => {
     const u = await db.getUserByEmail(c.user!.email);
     if (!u || !(await verifyPassword(String(c.body.current ?? ''), u.password_hash))) throw new HttpError(400, 'Current password is wrong');
@@ -211,6 +282,7 @@ export async function createApp(opts: AppOptions) {
     const password_hash = await hashPassword(password(c.body.password));
     const user = await db.createUser({ email: email(c.body.email), name: str(c.body.name ?? inv.person_name, 'Name'), password_hash, role: 'member', person_id: inv.person_id }, inv.id);
     setSessionCookie(c, createSession(secret, user.id, passwordFingerprint(password_hash)));
+    setCookie(c.req, c.res, SAMPLE_COOKIE, null, 0); // a browser that had looked at the sample lands in the real ledger
     return { user };
   });
   route('DELETE', '/api/users/:id', 'owner', async (c) => {
@@ -224,7 +296,7 @@ export async function createApp(opts: AppOptions) {
     const trip_id = c.body.trip_id == null || c.body.trip_id === '' ? null : int(c.body.trip_id, 'Trip');
     const person_id = c.body.person_id == null || c.body.person_id === '' ? null : int(c.body.person_id, 'Person');
     await mustSee(c, (s) => s.trips.some((t) => t.id === trip_id) && (person_id == null || s.people.some((p) => p.id === person_id)), 'Trip'); // members share one of their trips only
-    return db.createShare({ token: randomToken(18), trip_id, person_id, label: optStr(c.body.label), created_by: c.user!.id, bookings_only: flag(c.body.bookings_only) });
+    return db.createShare({ token: (sandbox ? SAMPLE_TOKEN : '') + randomToken(18), trip_id, person_id, label: optStr(c.body.label), created_by: c.user!.id, bookings_only: flag(c.body.bookings_only) });
   });
   route('PUT', '/api/shares/:id', 'owner', async (c) => (await db.trackShare(Number(c.params.id), flag(c.body.track)), { ok: true }));
   route('DELETE', '/api/shares/:id', 'user', async (c) => {
@@ -234,7 +306,7 @@ export async function createApp(opts: AppOptions) {
   route('GET', '/api/shared/:token', 'public', async (c) => {
     const share = await db.getShare(c.params.token ?? '');
     if (!share) throw new HttpError(404, 'This link has been turned off or never existed.');
-    return { ...(await db.loadSharedState(share)), as_of: new Date().toISOString() };
+    return { ...(await db.loadSharedState(share)), as_of: new Date().toISOString(), ...(sandbox ? { sample: true } : {}) };
   });
 
   // --- visits: who opened a link or the site. Owner only; the city is the host's guess from the IP address. ---
@@ -271,7 +343,7 @@ export async function createApp(opts: AppOptions) {
   });
 
   // --- ledger ---------------------------------------------------------------------------------
-  route('GET', '/api/state', 'user', (c) => db.loadState(c.user, true));
+  route('GET', '/api/state', 'user', async (c) => ({ ...(await db.loadState(c.user, true)), ...(sandbox ? { sample: true } : {}) }));
   route('POST', '/api/seen', 'user', async (c) => (await db.markSeen(c.user!.id), { ok: true }));
   route('PUT', '/api/settings', 'owner', async (c) => {
     if (c.body.home_currency !== undefined) await db.setSetting('home_currency', currency(c.body.home_currency));
@@ -498,7 +570,7 @@ export async function createApp(opts: AppOptions) {
   });
 
   // --- documents: encrypted in the browser; the API keeps wrapped keys and serves ciphertext in chunks ---------
-  const store = objectStoreFromEnv(); // R2 when its variables are set; otherwise the blobs live in the database
+  const store = sandbox ? null : objectStoreFromEnv(); // R2 when its variables are set; otherwise the blobs live in the database. The sample never gets the bucket.
   const b64 = (v: unknown, label: string) => {
     const s = String(v ?? '');
     if (!/^[A-Za-z0-9_-]{8,4096}$/.test(s)) throw new HttpError(400, `${label} is not valid`);
@@ -706,7 +778,7 @@ export async function createApp(opts: AppOptions) {
     return { ok: true };
   });
 
-  const handle = async (req: IncomingMessage, res: ServerResponse) => {
+  const handle = async (req: IncomingMessage, res: ServerResponse): Promise<unknown> => {
     const url = new URL(req.url ?? '/', 'http://localhost');
     const send = (status: number, body: unknown) => {
       res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' });
@@ -714,11 +786,58 @@ export async function createApp(opts: AppOptions) {
     };
     try {
       if (url.pathname.startsWith('/api/')) {
+        const cookies = parseCookies(req.headers.cookie);
+        if (opts.sample && !sandbox) {
+          const enter = req.method === 'POST' && url.pathname === '/api/auth/sample';
+          if (enter && crossSite(req)) return send(403, { error: 'The sample opens from the sign-in page.' });
+          const held = SAMPLE_ID.test(cookies[SAMPLE_COOKIE] ?? '') ? cookies[SAMPLE_COOKIE]! : null;
+          if (held && req.method === 'POST' && url.pathname === '/api/auth/logout') {
+            // Leaving needs no copy, so it works whatever became of this one.
+            dropSample(held);
+            setCookie(req, res, SAMPLE_COOKIE, null, 0);
+            return send(200, { ok: true });
+          }
+          if (enter || (held && !SAMPLE_REAL.test(`${req.method} ${url.pathname}`))) {
+            if (enter && held) dropSample(held); // coming in again starts clean
+            const id = enter ? randomToken(12) : held!;
+            // A cookie this server has no copy for (it restarted, or the copy aged out) gets a fresh one instead of the sign-in page.
+            let s = liveSample(id);
+            if (!s) {
+              const ip = clientIp(req);
+              if (sampleLimiter.locked(ip) || sampleGlobal.locked('all')) {
+                if (enter) return send(429, { error: 'The sample has been opened too many times from here. Try again in a few minutes.' });
+                setCookie(req, res, SAMPLE_COOKIE, null, 0); // no fresh copy for this cookie: drop it, and the sign-in page shows
+              } else {
+                sampleLimiter.fail(ip);
+                sampleGlobal.fail('all');
+                s = newSample(id, ip);
+              }
+            }
+            if (s && enter) {
+              s.busy += 1;
+              try {
+                const today = new Date().toISOString().slice(0, 10);
+                const trips = (await (await s.app).db.loadState(null)).trips;
+                setCookie(req, res, SAMPLE_COOKIE, id, 1);
+                return send(200, { ok: true, trip: (trips.find((t) => !!t.start_date && !!t.end_date && t.start_date <= today && today <= t.end_date) ?? trips[0])?.id ?? null });
+              } finally {
+                s.busy -= 1;
+              }
+            }
+            if (s) {
+              s.used = true;
+              if (req.method !== 'GET') s.writes += 1;
+              return await (await s.app).handle(req, res);
+            }
+          }
+        }
         const r = routes.find((x) => x.method === req.method && x.re.test(url.pathname));
         if (!r) return send(404, { error: 'Not found' });
-        const session = readSession(secret, parseCookies(req.headers.cookie)[COOKIE]);
+        if (sandbox && req.method !== 'GET' && !SAMPLE_WRITES.test(url.pathname)) return send(403, { error: SAMPLE_OFF });
+        if (sandbox && Number(req.headers['content-length'] ?? 0) > SAMPLE_MAX_BODY * 4) return send(413, { error: 'That is too much for the sample.' }); // before reading it
+        const session = sandbox ? null : readSession(secret, cookies[COOKIE]);
         const row = session ? await db.getUserAuth(session.uid) : undefined;
-        let user: UserPublic | null = row && passwordFingerprint(row.password_hash) === session!.fp ? (({ password_hash: _p, ...pub }) => pub)(row) : null;
+        let user: UserPublic | null = sandbox ? sampleUser : row && passwordFingerprint(row.password_hash) === session!.fp ? (({ password_hash: _p, ...pub }) => pub)(row) : null;
         const bearer = /^Bearer\s+(\S+)$/i.exec(String(req.headers.authorization ?? ''))?.[1];
         if (!user && r.access === 'key' && bearer) user = (await db.userByKey(tokenHash(bearer))) ?? null;
         if (r.access !== 'public' && !user) return send(401, { error: 'Sign in to continue', code: 'unauthenticated' });
@@ -726,6 +845,7 @@ export async function createApp(opts: AppOptions) {
         const m = r.re.exec(url.pathname)!;
         const params = Object.fromEntries(r.keys.map((k, i) => [k, m[i + 1] ?? '']));
         const body = !r.raw && ['POST', 'PUT'].includes(req.method ?? '') ? await readJson(req) : {};
+        if (sandbox && JSON.stringify(body).length > SAMPLE_MAX_BODY) return send(413, { error: 'That is too much for the sample.' });
         const out = await r.handler({ params, body, url, req, res, user });
         if (out instanceof Raw) {
           res.writeHead(200, { 'content-type': out.type, 'cache-control': 'private, max-age=31536000, immutable' }); // a receipt never changes; removing it retires the id

@@ -49,7 +49,7 @@ export function Setup({ onDone }: { onDone: () => void }) {
   );
 }
 
-export function Login({ onDone }: { onDone: () => void }) {
+export function Login({ onDone, sample = false }: { onDone: () => void; sample?: boolean }) {
   useVisit('Sign-in page');
   const [f, setF] = useState({ email: '', password: '' });
   const [err, setErr] = useState<string | null>(null);
@@ -74,6 +74,19 @@ export function Login({ onDone }: { onDone: () => void }) {
       setBusy(false);
     }
   };
+  // No account: the server opens its sample ledger for this browser and says which trip is on.
+  const look = async () => {
+    setBusy(true);
+    try {
+      const { trip } = await api<{ trip: number | null }>('POST', '/api/auth/sample');
+      if (trip != null) window.location.hash = `/trips/${trip}`;
+      onDone();
+    } catch (x) {
+      setErr(errorText(x));
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
     <AuthFrame title="Sign in" sub="Only people who were invited can sign in.">
       <form className="stack" onSubmit={(e) => void submit(e)} data-testid="login-form">
@@ -82,6 +95,12 @@ export function Login({ onDone }: { onDone: () => void }) {
         <ErrorBox error={err} />
         <button className="primary" type="submit" disabled={busy || !f.email || !f.password} data-testid="login-submit">{busy ? 'Signing in…' : 'Sign in'}</button>
       </form>
+      {sample && (
+        <div className="auth-alt">
+          <button type="button" disabled={busy} onClick={() => void look()} data-testid="sample-enter">Look around with sample data</button>
+          <p className="faint small">No account needed. A made-up trip with Alice, Bob and Cara. Change anything you like; it starts over now and then.</p>
+        </div>
+      )}
     </AuthFrame>
   );
 }

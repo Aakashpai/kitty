@@ -150,6 +150,8 @@ function Shell() {
     }
   })();
   const trips = state.trips.filter((t) => !t.archived);
+  // In the sample ledger: says so, and is the way back to the sign-in page.
+  const sampleOut = state.sample ? <button type="button" className="sample-out" onClick={() => void logout()} title="Made-up data that starts over now and then. Leave to sign in." data-testid="sample-out">Sample data<LogOut /></button> : null;
   return (
     <TxFormCtx.Provider value={open}>
       {simple && on('simple_view') ? (
@@ -157,9 +159,10 @@ function Shell() {
           <header className="shared-head">
             <a className="brand" href="#/" style={{ padding: 0 }}><span className="mark"><Logo size={16} /></span><span>{APP_NAME}</span></a>
             <span className="row">
+              {sampleOut}
               <button className="ghost small" onClick={toggleSimple} data-testid="simple-toggle"><LayoutGrid />Full view</button>
               <button className="ghost icon small" onClick={toggleTheme} aria-label="Toggle theme" data-testid="theme-toggle">{theme === 'dark' ? <Sun /> : <Moon />}</button>
-              {user && <button className="ghost icon small" onClick={() => { forgetMaster(); void logout(); }} title="Sign out" aria-label="Sign out" data-testid="logout"><LogOut /></button>}
+              {user && !state.sample && <button className="ghost icon small" onClick={() => { forgetMaster(); void logout(); }} title="Sign out" aria-label="Sign out" data-testid="logout"><LogOut /></button>}
             </span>
           </header>
           <main className="main simple-main"><QueueBanner /><SimpleView scope={scope} onScope={setScope} /></main>
@@ -169,6 +172,7 @@ function Shell() {
       <div className="app">
         <aside className="sidebar">
           <a className="brand" href="#/"><span className="mark"><Logo size={16} /></span><span>{APP_NAME}</span></a>
+          {sampleOut}
           <button className="ghost icon hamburger" onClick={() => setMenu((o) => !o)} aria-label={menu ? 'Close menu' : 'Open menu'} aria-expanded={menu} data-testid="hamburger">{menu ? <X /> : <Menu />}</button>
           <div className={`side-body${menu ? ' open' : ''}`}>
           <nav className="nav" aria-label="Sections">
@@ -195,7 +199,7 @@ function Shell() {
             {user && (
               <div className="user-block" data-testid="user-block">
                 <Avatar id={user.person_id ?? 0} name={user.name} small />
-                <button type="button" className="info" onClick={() => setAccount(true)} title="Account settings" data-testid="account-button"><div>{user.name}</div><div className="faint small">{user.email}</div></button>
+                <button type="button" className="info" onClick={() => setAccount(true)} title="Account settings" data-testid="account-button"><div>{user.name}</div><div className="faint small">{state.sample ? 'Sample data' : user.email}</div></button>
                 <button className="ghost icon small" onClick={() => { forgetMaster(); void logout(); }} title="Sign out" aria-label="Sign out" data-testid="logout"><LogOut /></button>
               </div>
             )}

@@ -24,6 +24,7 @@ function SharedInner({ token, simple, onRefresh }: { token: string; simple: bool
         <span className="brand" style={{ padding: 0 }}><span className="mark"><Logo size={16} /></span><span>{APP_NAME}</span></span>
         <span className="row">
           {!person && !family && <a className="btn" href={simple ? `#/s/${token}` : `#/s/${token}/simple`} data-testid="shared-toggle">{simple ? 'Full view' : 'Simple view'}</a>}
+          {state.sample && <span className="badge" title="Made-up data from the sample ledger" data-testid="shared-sample">Sample data</span>}
           <span className="badge">View only</span>
         </span>
       </header>

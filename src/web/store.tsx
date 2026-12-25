@@ -80,6 +80,7 @@ export function LedgerProvider({ children, initialState, readOnly = false }: { c
   const [countdown, setCountdown] = useState(5);
   const [downMessage, setDownMessage] = useState('');
   const booting = useRef(false);
+  const [sample, setSample] = useState(false); // the sign-in page offers the sample ledger
 
   const reload = useCallback(async () => {
     if (initialState) return;
@@ -99,7 +100,8 @@ export function LedgerProvider({ children, initialState, readOnly = false }: { c
     if (initialState || booting.current) return;
     booting.current = true;
     try {
-      const status = await api<{ needsSetup: boolean; user: UserPublic | null }>('GET', '/api/auth/status');
+      const status = await api<{ needsSetup: boolean; user: UserPublic | null; sample?: boolean }>('GET', '/api/auth/status');
+      setSample(!!status.sample);
       if (status.needsSetup) setPhase('setup');
       else if (!status.user) setPhase('login');
       else {
@@ -181,13 +183,17 @@ export function LedgerProvider({ children, initialState, readOnly = false }: { c
         try { localStorage.removeItem(CACHE); localStorage.removeItem('kitty-queue'); } catch { /* private mode */ }
         await api('POST', '/api/auth/logout').catch(() => undefined);
         setState(null);
-        setPhase('login');
+        if (!state.sample) return setPhase('login');
+        // Leaving the sample: whoever was signed in before still is, so ask again instead of assuming the sign-in page.
+        window.location.hash = '/';
+        setPhase('loading');
+        void boot();
       },
     };
-  }, [state, reload, readOnly]);
+  }, [state, reload, readOnly, boot]);
 
   if (phase === 'setup') return <Setup onDone={() => void boot()} />;
-  if (phase === 'login') return <Login onDone={() => void boot()} />;
+  if (phase === 'login') return <Login onDone={() => void boot()} sample={sample} />;
   if (phase === 'down') {
     return (
       <div className="center-box down" data-testid="down">
