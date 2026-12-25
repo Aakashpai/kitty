@@ -60,10 +60,12 @@ const useTheme = () => {
   return [theme, toggle] as const;
 };
 
-/** "Simple view": one phone-friendly page instead of the full app. Off by default; remembered per device. */
-const useSimple = () => {
-  const [simple, setSimple] = useState(() => { try { return localStorage.getItem('view-mode') === 'simple'; } catch { return false; } });
-  const toggle = () => setSimple((s) => { try { localStorage.setItem('view-mode', s ? 'full' : 'simple'); } catch { /* private mode */ } return !s; });
+/** "Simple view": one phone-friendly page instead of the full app. Off by default; remembered per device.
+ *  The sample ledger opens on it and remembers under its own key, so a visit never changes a real user's choice. */
+const useSimple = (sample: boolean) => {
+  const key = sample ? 'sample-view-mode' : 'view-mode';
+  const [simple, setSimple] = useState(() => { try { const m = localStorage.getItem(key); return m ? m === 'simple' : sample; } catch { return sample; } });
+  const toggle = () => setSimple((s) => { try { localStorage.setItem(key, s ? 'full' : 'simple'); } catch { /* private mode */ } return !s; });
   return [simple, toggle] as const;
 };
 
@@ -77,8 +79,8 @@ function Shell() {
   const [form, setForm] = useState<{ initial?: Partial<TxInput>; existing?: Tx; onSaved?: (tx: Tx) => void } | null>(null);
   const [formKey, setFormKey] = useState(0); // a fresh form each time, even when one form opens another ("Again" chips)
   const [account, setAccount] = useState(false);
-  const [simple, toggleSimple] = useSimple();
-  const [scope, setScope] = useState('');
+  const [simple, toggleSimple] = useSimple(!!state.sample);
+  const [scope, setScope] = useState(() => (state.sample && section === 'trips' && id != null && !Number.isNaN(id) ? String(id) : '')); // the sample opens on the trip that is on
   const [menu, setMenu] = useState(false);
   useEffect(() => setMenu(false), [path]);
   useEffect(() => { document.body.style.overflow = menu ? 'hidden' : ''; return () => { document.body.style.overflow = ''; }; }, [menu]);
@@ -165,7 +167,10 @@ function Shell() {
               {user && !state.sample && <button className="ghost icon small" onClick={() => { forgetMaster(); void logout(); }} title="Sign out" aria-label="Sign out" data-testid="logout"><LogOut /></button>}
             </span>
           </header>
-          <main className="main simple-main"><QueueBanner /><SimpleView scope={scope} onScope={setScope} /></main>
+          <main className="main simple-main">
+            <QueueBanner />
+            {state.sample && <p className="muted small" style={{ margin: '0 0 var(--space-3)' }} data-testid="sample-full-hint">This is the simple view. <button type="button" className="link" style={{ fontSize: 'inherit' }} onClick={toggleSimple}>Full view</button> has bookings, the trip plan, accounts and reports.</p>}
+            <SimpleView scope={scope} onScope={setScope} /></main>
           <button className="primary fab" onClick={addFast} aria-label="Add transaction"><Plus />Add</button>
         </div>
       ) : (

@@ -80,6 +80,7 @@ export function Login({ onDone, sample = false }: { onDone: () => void; sample?:
     try {
       const { trip } = await api<{ trip: number | null }>('POST', '/api/auth/sample');
       if (trip != null) window.location.hash = `/trips/${trip}`;
+      try { localStorage.removeItem('sample-view-mode'); } catch { /* private mode */ } // each visit starts on the simple view
       onDone();
     } catch (x) {
       setErr(errorText(x));

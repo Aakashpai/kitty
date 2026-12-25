@@ -5,7 +5,7 @@ import { ApiError, api, enqueue, errorText } from '../api.ts';
 import { CATEGORIES, guessCategory, useLedger } from '../store.tsx';
 import { CategoryGlyph, ErrorBox, Modal } from './ui.tsx';
 
-/** The phone's own date (not UTC), so a late dinner in Singapore lands on the right day. */
+/** The phone's own date (not UTC), so a late dinner abroad lands on the right day. */
 export const localToday = () => new Date().toLocaleDateString('en-CA');
 
 /** The trip you are on today: open, you are a member, and its dates cover today. */

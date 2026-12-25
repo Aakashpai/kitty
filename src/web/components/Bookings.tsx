@@ -7,7 +7,7 @@ import { DangerButton, Empty, ErrorBox, Spinner, useBusy } from './ui.tsx';
 import { shrink } from './TxDetail.tsx';
 
 const TYPES: Record<BookingType, { label: string; icon: LucideIcon; name: string; ref: string; place: string; notes: string }> = {
-  flight: { label: 'Flight', icon: Plane, name: 'IndiGo 6E 1043 · Mumbai → Kuala Lumpur', ref: 'PNR', place: 'Airport and terminal', notes: 'Seat, baggage, gate closes at…' },
+  flight: { label: 'Flight', icon: Plane, name: 'IndiGo 6E 1043 · Bengaluru → Kuala Lumpur', ref: 'PNR', place: 'Airport and terminal', notes: 'Seat, baggage, gate closes at…' },
   stay: { label: 'Hotel', icon: BedDouble, name: 'Hotel name', ref: 'Booking number', place: 'Address', notes: 'Check-in 2 pm, breakfast included…' },
   ticket: { label: 'Ticket', icon: Ticket, name: 'Universal Studios', ref: 'Booking number', place: 'Address', notes: 'Entry from 10 am, bring ID…' },
   ride: { label: 'Transfer', icon: CarTaxiFront, name: 'Airport pickup', ref: 'Booking number', place: 'Pickup point', notes: 'Driver waits at gate 3…' },

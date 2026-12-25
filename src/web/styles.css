@@ -501,6 +501,7 @@ details[open] summary::before { transform: rotate(90deg); }
 /* ---------- simple view ---------- */
 .simple-main { max-width: 560px; margin: 0 auto; padding: 20px 16px 96px; }
 .simple h2 { font-size: 12px; font-weight: 500; color: var(--text-2); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: var(--space-2); }
+.simple > .seg { flex-wrap: wrap; overflow-x: visible; } /* the trip chips wrap in the narrow column instead of cutting the last one off */
 .simple-hero { padding: 22px 20px; text-align: center; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
 .simple-hero .label { font-size: 13px; color: var(--text-2); }
 .simple-hero .big { margin-top: 4px; font-family: var(--mono); font-size: 32px; font-weight: 500; letter-spacing: -0.02em; line-height: 1.2; font-variant-numeric: tabular-nums; }

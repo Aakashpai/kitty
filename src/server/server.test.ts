@@ -440,7 +440,7 @@ test('sample ledger: a way in with no account, kept apart from the real ledger, 
 
     // ledger edits work, and land only in the sample
     const sam = s.people.find((p) => p.is_me)!.id;
-    const tea = await v.ok('POST', '/api/transactions', { type: 'expense', date: today, description: 'Tea', currency: 'JPY', amount: 400, payer_id: sam, trip_id: trip, split_method: 'equal', splits: [{ person_id: sam, amount: 400 }] });
+    const tea = await v.ok('POST', '/api/transactions', { type: 'expense', date: today, description: 'Tea', currency: 'KRW', amount: 400, payer_id: sam, trip_id: trip, split_method: 'equal', splits: [{ person_id: sam, amount: 400 }] });
     assert.ok((await v.state()).transactions.some((t) => t.id === tea.id));
     assert.equal((await me.state()).transactions.length, 0);
     await v.ok('POST', `/api/trips/${trip}/plan`, { kind: 'pack', title: 'Umbrella' });

@@ -323,7 +323,7 @@ export function TxForm({ initial, existing, onClose, onSaved }: Props) {
             </Field>
             <datalist id="currencies">{COMMON_CURRENCIES.map((c) => <option key={c} value={c} />)}</datalist>
             <Field label="Description" className={isMove ? '' : 'span-2'}>
-              <input value={tx.description} placeholder={tx.type === 'expense' ? 'Dinner at Lau Pa Sat' : tx.type === 'withdrawal' ? 'ATM at Changi' : ''} onChange={(e) => patch({ description: e.target.value, ...(tx.type === 'expense' && !catPicked.current ? { category: guessCategory(e.target.value) } : {}) })} data-testid="description" />
+              <input value={tx.description} placeholder={tx.type === 'expense' ? 'Dinner by the beach' : tx.type === 'withdrawal' ? 'ATM at the airport' : ''} onChange={(e) => patch({ description: e.target.value, ...(tx.type === 'expense' && !catPicked.current ? { category: guessCategory(e.target.value) } : {}) })} data-testid="description" />
             </Field>
             {tx.type !== 'income' && (
               <Field label="Trip" hint={tx.type === 'repayment' ? 'Tag it to count against that trip’s balance' : undefined}>
@@ -382,7 +382,7 @@ export function TxForm({ initial, existing, onClose, onSaved }: Props) {
                 <input value={tx.reference ?? ''} placeholder="ATM / transfer reference" onChange={(e) => patch({ reference: e.target.value || null })} />
               </Field>
               {rate && <div className="hint span-2">Effective rate: {rate}</div>}
-              {tx.type === 'withdrawal' && accountsOf(me.id, true).length === 0 && <div className="warn-box span-2">You have no cash holdings yet. Add one under Accounts & Cash (e.g. “SGD cash”).</div>}
+              {tx.type === 'withdrawal' && accountsOf(me.id, true).length === 0 && <div className="warn-box span-2">You have no cash holdings yet. Add one under Accounts & Cash (e.g. “LKR cash”).</div>}
             </div>
           )}
           {tx.type === 'repayment' && (

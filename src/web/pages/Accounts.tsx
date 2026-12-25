@@ -36,7 +36,7 @@ function AccountForm({ existing, onClose }: { existing?: Account; onClose: () =>
     <Modal title={existing ? 'Edit account' : 'New account or cash holding'} onClose={onClose}>
       <div className="stack">
         <div className="form-grid">
-          <Field label="Name" className="span-2"><input value={a.name} autoFocus placeholder="SGD cash, HDFC savings, Amex…" onChange={(e) => setA({ ...a, name: e.target.value })} data-testid="account-name" /></Field>
+          <Field label="Name" className="span-2"><input value={a.name} autoFocus placeholder="LKR cash, Savings account, Credit card…" onChange={(e) => setA({ ...a, name: e.target.value })} data-testid="account-name" /></Field>
           <Field label="Type">
             <select value={a.type} onChange={(e) => setA({ ...a, type: e.target.value as Account['type'] })} data-testid="account-type">
               {ACCOUNT_TYPES.map((t) => <option key={t} value={t}>{typeLabel(t)}</option>)}

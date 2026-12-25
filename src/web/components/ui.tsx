@@ -92,7 +92,7 @@ const countryIndex = () => {
   const alts = [...codes.keys()].sort((x, y) => y.length - x.length).map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
   return { re: new RegExp(`(?<!\\p{L})(${alts.join('|')})(?!\\p{L})`, 'iu'), codes };
 };
-/** "Singapore 2026" -> 🇸🇬; null when the name has no country in it. */
+/** "Sri Lanka 2026" -> 🇱🇰; null when the name has no country in it. */
 /** Every country a name mentions, as ISO codes, in order and without repeats. */
 const countriesIn = (name: string): string[] => {
   countries ??= countryIndex();
@@ -115,7 +115,7 @@ const THEMES: [RegExp, string][] = [
 ];
 const PICKS = ['🏝️', '🗼', '🌅', '🎡', '🗺️', '🎒', '🏞️', '⛵', '🚆', '🏕️'];
 /**
- * A trip's icon: the flag when its name mentions exactly one country ("Singapore 2026" → 🇸🇬); otherwise an emoji
+ * A trip's icon: the flag when its name mentions exactly one country ("Sri Lanka 2026" → 🇱🇰); otherwise an emoji
  * for the kind of trip ("… package (flights + land)" → ✈️, "Goa" → 🏖️), 🌏 for several countries, else one picked
  * by the trip's id so each trip keeps the same icon.
  */

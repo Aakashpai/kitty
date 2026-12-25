@@ -60,7 +60,7 @@ function TripForm({ existing, onClose }: { existing?: Trip; onClose: () => void 
     <Modal title={existing ? 'Edit trip' : 'New trip or group'} onClose={onClose}>
       <div className="stack">
         <div className="form-grid">
-          <Field label="Name" className="span-2"><input value={t.name} autoFocus placeholder="Singapore 2026" onChange={(e) => setT({ ...t, name: e.target.value })} data-testid="trip-name" /></Field>
+          <Field label="Name" className="span-2"><input value={t.name} autoFocus placeholder="Sri Lanka 2026" onChange={(e) => setT({ ...t, name: e.target.value })} data-testid="trip-name" /></Field>
           <Field label="Start"><input type="date" value={t.start_date ?? ''} onChange={(e) => setT({ ...t, start_date: e.target.value || null })} /></Field>
           <Field label="End" hint="The dates also tell the Apple Pay shortcut when to ask"><input type="date" value={t.end_date ?? ''} onChange={(e) => setT({ ...t, end_date: e.target.value || null })} /></Field>
           <Field label="Main currency" hint="Default for new expenses on this trip">

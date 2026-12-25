@@ -188,7 +188,7 @@ function StayForm({ busy, home, onAdd, onCancel }: { busy: boolean; home: string
         <input value={f.title} autoFocus placeholder="Name, e.g. Villa Serene, Lonavala" onChange={(e) => setF({ ...f, title: e.target.value })} data-testid="stay-title" />
         <input value={f.body} placeholder="Listing link (optional)" inputMode="url" onChange={(e) => setF({ ...f, body: e.target.value })} />
         <input value={f.price} placeholder={`Price a night in ${home} (optional)`} inputMode="decimal" onChange={(e) => setF({ ...f, price: e.target.value })} />
-        <input value={f.distance} placeholder="Distance or notes, e.g. 2h from Mumbai, pool" onChange={(e) => setF({ ...f, distance: e.target.value })} />
+        <input value={f.distance} placeholder="Distance or notes, e.g. 2h from Bengaluru, pool" onChange={(e) => setF({ ...f, distance: e.target.value })} />
       </div>
       <div className="row"><button className="primary small" type="submit" disabled={busy || !f.title.trim()}>Add option</button><button className="ghost small" type="button" onClick={onCancel}>Cancel</button></div>
     </form>

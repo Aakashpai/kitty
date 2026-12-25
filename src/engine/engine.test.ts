@@ -16,7 +16,7 @@ const people: Person[] = [
 ];
 const BANK = 10, CASH_SGD = 11, CASH_INR = 12, CARD = 13, ALICE_WALLET = 14;
 const accounts: Account[] = [
-  { id: BANK, person_id: ME, name: 'HDFC', type: 'bank', currency: 'INR', opening_balance: 5_000_000, archived: 0 },
+  { id: BANK, person_id: ME, name: 'Bank', type: 'bank', currency: 'INR', opening_balance: 5_000_000, archived: 0 },
   { id: CASH_SGD, person_id: ME, name: 'SGD cash', type: 'cash', currency: 'SGD', opening_balance: 0, archived: 0 },
   { id: CASH_INR, person_id: ME, name: 'INR cash', type: 'cash', currency: 'INR', opening_balance: 0, archived: 0 },
   { id: CARD, person_id: ME, name: 'Credit card', type: 'card', currency: 'INR', opening_balance: 0, archived: 0 },
