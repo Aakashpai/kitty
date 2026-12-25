@@ -2,6 +2,8 @@
 
 Shared trip expenses for a group of friends, built for the phone and for bad signal. Everyone sees who paid, who owes whom and what is booked, in the currency it was spent in, and the trip still opens with no internet.
 
+To look around without an account, open [expense.aakashpai.com](https://expense.aakashpai.com) and choose "Look around with sample data". It is a made-up trip in your own throwaway copy, kept apart from the real ledger.
+
 <p>
   <img src="docs/screenshots/bookings.png" width="24%" alt="A trip's bookings: next up in 1h 12m, a hotel card with the address in Japanese for the driver, a ticket with its QR code" />
   <img src="docs/screenshots/quick-add.png" width="24%" alt="Quick add: the amount, the place filled in from location, a category and who it was for" />
@@ -30,7 +32,7 @@ Shared trip expenses for a group of friends, built for the phone and for bad sig
 | Money | Integer minor units everywhere; the balance engine is pure TypeScript with its own tests |
 | Notifications | Web Push with VAPID |
 
-`yarn test` runs 40 tests on the engine and the API.
+`yarn test` runs 41 tests on the engine and the API.
 
 ## Run it locally
 
